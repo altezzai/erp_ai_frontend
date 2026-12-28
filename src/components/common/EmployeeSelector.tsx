@@ -22,7 +22,7 @@ export const EmployeeSelector: React.FC<SelectorProps> = ({
 }) => {
   const { data } = useQuery({
     queryKey: ['employees-selector'],
-    queryFn: async () => unwrap<PaginatedResponse<Employee>>(await api.get('/employees?limit=100')),
+    queryFn: async () => unwrap<PaginatedResponse<Employee>>(await api.get('/employees')),
     staleTime: 30_000,
   });
 

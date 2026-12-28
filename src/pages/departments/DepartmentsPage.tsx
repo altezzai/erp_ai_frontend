@@ -52,7 +52,7 @@ export const DepartmentsPage: React.FC = () => {
     queryKey: ['departments', { page, search, status }],
     queryFn: async () =>
       unwrap<PaginatedResponse<Department>>(
-        await api.get('/departments', { params: { page, limit: 10, search: search || undefined, status: status || undefined } }),
+        await api.get('/departments', { params: { page, search: search || undefined, status: status || undefined } }),
       ),
   });
 

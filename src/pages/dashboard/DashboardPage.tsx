@@ -9,7 +9,6 @@ import {
   UsersRound,
   UserPlus,
   Mail,
-  Sparkles,
   Briefcase,
   Building2,
 } from 'lucide-react';
@@ -86,39 +85,39 @@ export const DashboardPage: React.FC = () => {
         title={`Good day, ${user?.firstName ?? 'there'}`}
         description={`${user?.organization?.name || 'Organization'} workspace overview`}
         actions={
-          <div className="inline-flex rounded-xl bg-white p-1 border border-slate-200 shadow-xs">
-            {(isAdmin || isHr) && (
-              <button
-                type="button"
-                onClick={() => setActiveTab('admin')}
-                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                  activeTab === 'admin' ? 'bg-[#635BDB] text-white' : 'text-[#788096] hover:text-[#20243A]'
-                }`}
-              >
-                Org Admin
-              </button>
-            )}
-            {(isAdmin || isHr) && (
+          (isAdmin || isHr) ? (
+            <div className="inline-flex rounded-xl bg-white p-1 border border-slate-200 shadow-xs">
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('admin')}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#635BDB]/40 ${
+                    activeTab === 'admin' ? 'bg-[#635BDB] text-white' : 'text-[#788096] hover:text-[#20243A]'
+                  }`}
+                >
+                  Org Admin
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setActiveTab('hr')}
-                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#635BDB]/40 ${
                   activeTab === 'hr' ? 'bg-[#635BDB] text-white' : 'text-[#788096] hover:text-[#20243A]'
                 }`}
               >
                 HR View
               </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setActiveTab('employee')}
-              className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                activeTab === 'employee' ? 'bg-[#635BDB] text-white' : 'text-[#788096] hover:text-[#20243A]'
-              }`}
-            >
-              My Workspace
-            </button>
-          </div>
+              <button
+                type="button"
+                onClick={() => setActiveTab('employee')}
+                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#635BDB]/40 ${
+                  activeTab === 'employee' ? 'bg-[#635BDB] text-white' : 'text-[#788096] hover:text-[#20243A]'
+                }`}
+              >
+                My Workspace
+              </button>
+            </div>
+          ) : undefined
         }
       />
 
@@ -225,22 +224,6 @@ export const DashboardPage: React.FC = () => {
               <h2 className="text-sm font-semibold text-[#20243A] mb-4">Recent Organization Activity</h2>
               <ActivityTimeline items={adminQuery.data?.recentActivities ?? []} />
             </div>
-          </div>
-
-          {/* Level 2 Extension Slot */}
-          <div className="erp-card border-dashed border-slate-300 bg-gradient-to-r from-white to-[#F1F0FE]/40 p-5 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3.5">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#F1F0FE] text-[#635BDB]">
-                <Sparkles className="h-5 w-5" />
-              </div>
-              <div>
-                <p className="text-sm font-semibold text-[#20243A]">Project &amp; Task Modules Ready (Level 2)</p>
-                <p className="text-xs text-[#788096]">
-                  This dashboard slot is reserved for live projects, sprint velocity, and ticket queues in Level 2.
-                </p>
-              </div>
-            </div>
-            <span className="rounded-full bg-[#F1F0FE] px-3 py-1 text-xs font-medium text-[#635BDB]">Coming Next</span>
           </div>
         </div>
       )}

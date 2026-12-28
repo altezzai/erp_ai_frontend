@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Bell, HelpCircle, LogOut, Menu, Search, Settings, User as UserIcon } from 'lucide-react';
+import { Bell, HelpCircle, LogOut, Menu, PanelLeftOpen, Settings, User as UserIcon } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { api, unwrap } from '@/lib/api';
 import { Breadcrumb } from '@/components/common/Breadcrumb';
@@ -39,9 +39,11 @@ const ROUTE_LABELS: Record<string, string> = {
   settings: 'Settings',
 };
 
-export const AppHeader: React.FC<{ onOpenMobileSidebar: () => void }> = ({
-  onOpenMobileSidebar,
-}) => {
+export const AppHeader: React.FC<{
+  desktopSidebarOpen: boolean;
+  onToggleDesktopSidebar: () => void;
+  onOpenMobileSidebar: () => void;
+}> = ({ desktopSidebarOpen, onToggleDesktopSidebar, onOpenMobileSidebar }) => {
   const { user, logout } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
@@ -73,8 +75,19 @@ export const AppHeader: React.FC<{ onOpenMobileSidebar: () => void }> = ({
   };
 
   return (
-    <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-slate-200/80 bg-white/95 backdrop-blur px-4 sm:px-6">
+    <header className="shrink-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-slate-200/80 bg-white/95 backdrop-blur px-4 sm:px-6">
       <div className="flex items-center gap-3 min-w-0">
+        {!desktopSidebarOpen && (
+          <button
+            type="button"
+            onClick={onToggleDesktopSidebar}
+            className="hidden lg:inline-flex rounded-lg p-2 text-[#788096] hover:bg-slate-100 hover:text-[#20243A] transition"
+            title="Show sidebar"
+            aria-label="Show sidebar"
+          >
+            <PanelLeftOpen className="h-5 w-5" />
+          </button>
+        )}
         <button
           type="button"
           onClick={onOpenMobileSidebar}
@@ -87,17 +100,6 @@ export const AppHeader: React.FC<{ onOpenMobileSidebar: () => void }> = ({
       </div>
 
       <div className="flex items-center gap-2 sm:gap-3">
-        <div className="hidden md:flex items-center relative w-64">
-          <Search className="pointer-events-none absolute left-3 h-4 w-4 text-[#788096]" />
-          <input
-            type="text"
-            readOnly
-            placeholder="Global search (Level 2+)..."
-            className="erp-input pl-9 py-1.5 text-xs bg-slate-50 cursor-default"
-            title="Unified cross-module search will activate in Level 2"
-          />
-        </div>
-
         {/* Notifications */}
         <div className="relative">
           <button

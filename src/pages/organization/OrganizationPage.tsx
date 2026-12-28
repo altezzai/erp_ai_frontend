@@ -130,7 +130,11 @@ export const OrganizationPage: React.FC = () => {
 
           <div className="flex items-center gap-4">
             {org?.logoUrl ? (
-              <img src={org.logoUrl} alt={org.name} className="h-16 w-16 rounded-2xl object-cover border border-slate-200" />
+              <img
+                src={org.logoUrl}
+                alt={org.name}
+                className="h-16 w-16 shrink-0 rounded-2xl bg-white p-1.5 object-contain border border-slate-200"
+              />
             ) : (
               <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[#F1F0FE] text-xl font-bold text-[#635BDB]">
                 {org?.code?.slice(0, 2) || 'OR'}

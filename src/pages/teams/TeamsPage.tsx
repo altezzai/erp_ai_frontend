@@ -41,7 +41,7 @@ export const TeamsPage: React.FC = () => {
     queryFn: async () =>
       unwrap<PaginatedResponse<Team>>(
         await api.get('/teams', {
-          params: { page, limit: 10, search: search || undefined, departmentId: departmentId || undefined },
+          params: { page, search: search || undefined, departmentId: departmentId || undefined },
         }),
       ),
   });

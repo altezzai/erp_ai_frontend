@@ -14,7 +14,7 @@ export const TeamSelector: React.FC<SelectorProps> = ({
 }) => {
   const { data } = useQuery({
     queryKey: ['teams-selector'],
-    queryFn: async () => unwrap<PaginatedResponse<Team>>(await api.get('/teams?limit=100')),
+    queryFn: async () => unwrap<PaginatedResponse<Team>>(await api.get('/teams')),
     staleTime: 30_000,
   });
 

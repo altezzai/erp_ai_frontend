@@ -60,7 +60,6 @@ export const EmployeesPage: React.FC = () => {
         await api.get('/employees', {
           params: {
             page,
-            limit: 10,
             search: search || undefined,
             departmentId: departmentId || undefined,
             employmentStatus: employmentStatus || undefined,

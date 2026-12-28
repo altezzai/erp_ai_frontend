@@ -43,7 +43,6 @@ export const TasksPage: React.FC = () => {
         await api.get('/tasks', {
           params: {
             page,
-            limit: 15,
             search: search || undefined,
             projectId: projectId || undefined,
             statusId: statusId || undefined,

@@ -5,6 +5,7 @@ import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { ToastProvider } from '@/components/common/ToastNotification';
 import { ErrorBoundary } from '@/components/common/ErrorBoundary';
 import { AppLayout } from '@/components/layout/AppLayout';
+import { isModuleEnabled, type ModuleKey } from '@/config/modules';
 import { LoginPage } from '@/pages/auth/LoginPage';
 import { ForgotPasswordPage } from '@/pages/auth/ForgotPasswordPage';
 import { ResetPasswordPage } from '@/pages/auth/ResetPasswordPage';
@@ -69,6 +70,16 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =
   return <>{children}</>;
 };
 
+const ModuleRoute: React.FC<{ module: ModuleKey; children: React.ReactNode }> = ({
+  module,
+  children,
+}) => {
+  if (!isModuleEnabled(module)) {
+    return <Navigate to="/dashboard" replace />;
+  }
+  return <>{children}</>;
+};
+
 export const App: React.FC = () => (
   <ErrorBoundary>
     <QueryClientProvider client={queryClient}>
@@ -98,43 +109,43 @@ export const App: React.FC = () => (
               >
                 <Route index element={<Navigate to="/dashboard" replace />} />
                 <Route path="dashboard" element={<DashboardPage />} />
-                <Route path="my-work" element={<MyWorkPage />} />
-                <Route path="projects" element={<ProjectsPage />} />
-                <Route path="projects/:id" element={<ProjectDetailPage />} />
-                <Route path="boards" element={<BoardsPage />} />
-                <Route path="boards/:id" element={<BoardDetailPage />} />
-                <Route path="tasks" element={<TasksPage />} />
-                <Route path="workflows" element={<WorkflowsPage />} />
-                <Route path="time-tracking" element={<TimeTrackingPage />} />
-                <Route path="calendar" element={<CalendarTimelinePage />} />
-                <Route path="reports" element={<AgileReportsPage />} />
-                <Route path="attendance" element={<AttendanceLeavePage />} />
+                <Route path="my-work" element={<ModuleRoute module="myWork"><MyWorkPage /></ModuleRoute>} />
+                <Route path="projects" element={<ModuleRoute module="projects"><ProjectsPage /></ModuleRoute>} />
+                <Route path="projects/:id" element={<ModuleRoute module="projects"><ProjectDetailPage /></ModuleRoute>} />
+                <Route path="boards" element={<ModuleRoute module="boards"><BoardsPage /></ModuleRoute>} />
+                <Route path="boards/:id" element={<ModuleRoute module="boards"><BoardDetailPage /></ModuleRoute>} />
+                <Route path="tasks" element={<ModuleRoute module="tasks"><TasksPage /></ModuleRoute>} />
+                <Route path="workflows" element={<ModuleRoute module="workflows"><WorkflowsPage /></ModuleRoute>} />
+                <Route path="time-tracking" element={<ModuleRoute module="timeTracking"><TimeTrackingPage /></ModuleRoute>} />
+                <Route path="calendar" element={<ModuleRoute module="calendar"><CalendarTimelinePage /></ModuleRoute>} />
+                <Route path="reports" element={<ModuleRoute module="agileReports"><AgileReportsPage /></ModuleRoute>} />
+                <Route path="attendance" element={<ModuleRoute module="attendance"><AttendanceLeavePage /></ModuleRoute>} />
                 <Route path="leave" element={<Navigate to="/attendance" replace />} />
-                <Route path="workload" element={<WorkloadPerformancePage />} />
-                <Route path="goals" element={<GoalsSkillsPage />} />
-                <Route path="employee-reports" element={<ReportsFeedbackPage />} />
+                <Route path="workload" element={<ModuleRoute module="workload"><WorkloadPerformancePage /></ModuleRoute>} />
+                <Route path="goals" element={<ModuleRoute module="goals"><GoalsSkillsPage /></ModuleRoute>} />
+                <Route path="employee-reports" element={<ModuleRoute module="employeeReports"><ReportsFeedbackPage /></ModuleRoute>} />
                 <Route path="meetings" element={<Navigate to="/employee-reports" replace />} />
-                <Route path="operations" element={<ApprovalsAlertsAutomationPage />} />
-                <Route path="analytics" element={<ManagementAnalyticsPage />} />
-                <Route path="crm" element={<CrmCustomersPage />} />
+                <Route path="operations" element={<ModuleRoute module="operations"><ApprovalsAlertsAutomationPage /></ModuleRoute>} />
+                <Route path="analytics" element={<ModuleRoute module="analytics"><ManagementAnalyticsPage /></ModuleRoute>} />
+                <Route path="crm" element={<ModuleRoute module="crm"><CrmCustomersPage /></ModuleRoute>} />
                 <Route path="customers" element={<Navigate to="/crm" replace />} />
-                <Route path="client-portal" element={<ClientPortalPage />} />
-                <Route path="finance" element={<FinanceBillingPage />} />
+                <Route path="client-portal" element={<ModuleRoute module="clientPortal"><ClientPortalPage /></ModuleRoute>} />
+                <Route path="finance" element={<ModuleRoute module="finance"><FinanceBillingPage /></ModuleRoute>} />
                 <Route path="invoices" element={<Navigate to="/finance" replace />} />
-                <Route path="documents" element={<DocumentsContractsPage />} />
-                <Route path="portfolio" element={<PortfolioResourcesPage />} />
+                <Route path="documents" element={<ModuleRoute module="documents"><DocumentsContractsPage /></ModuleRoute>} />
+                <Route path="portfolio" element={<ModuleRoute module="portfolio"><PortfolioResourcesPage /></ModuleRoute>} />
                 <Route path="resources" element={<Navigate to="/portfolio" replace />} />
-                <Route path="ai-assistant" element={<AiAssistantPage />} />
-                <Route path="enterprise" element={<EnterpriseHubPage />} />
-                <Route path="organization" element={<OrganizationPage />} />
-                <Route path="departments" element={<DepartmentsPage />} />
-                <Route path="departments/:id" element={<DepartmentDetailPage />} />
-                <Route path="employees" element={<EmployeesPage />} />
-                <Route path="employees/:id" element={<EmployeeDetailPage />} />
-                <Route path="teams" element={<TeamsPage />} />
-                <Route path="teams/:id" element={<TeamDetailPage />} />
-                <Route path="roles" element={<RolesPage />} />
-                <Route path="settings" element={<SettingsPage />} />
+                <Route path="ai-assistant" element={<ModuleRoute module="aiAssistant"><AiAssistantPage /></ModuleRoute>} />
+                <Route path="enterprise" element={<ModuleRoute module="enterprise"><EnterpriseHubPage /></ModuleRoute>} />
+                <Route path="organization" element={<ModuleRoute module="organization"><OrganizationPage /></ModuleRoute>} />
+                <Route path="departments" element={<ModuleRoute module="departments"><DepartmentsPage /></ModuleRoute>} />
+                <Route path="departments/:id" element={<ModuleRoute module="departments"><DepartmentDetailPage /></ModuleRoute>} />
+                <Route path="employees" element={<ModuleRoute module="employees"><EmployeesPage /></ModuleRoute>} />
+                <Route path="employees/:id" element={<ModuleRoute module="employees"><EmployeeDetailPage /></ModuleRoute>} />
+                <Route path="teams" element={<ModuleRoute module="teams"><TeamsPage /></ModuleRoute>} />
+                <Route path="teams/:id" element={<ModuleRoute module="teams"><TeamDetailPage /></ModuleRoute>} />
+                <Route path="roles" element={<ModuleRoute module="roles"><RolesPage /></ModuleRoute>} />
+                <Route path="settings" element={<ModuleRoute module="settings"><SettingsPage /></ModuleRoute>} />
               </Route>
 
               <Route path="*" element={<Navigate to="/dashboard" replace />} />

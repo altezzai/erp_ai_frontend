@@ -14,7 +14,7 @@ export const DepartmentSelector: React.FC<SelectorProps> = ({
 }) => {
   const { data } = useQuery({
     queryKey: ['departments-selector'],
-    queryFn: async () => unwrap<PaginatedResponse<Department>>(await api.get('/departments?limit=100')),
+    queryFn: async () => unwrap<PaginatedResponse<Department>>(await api.get('/departments')),
     staleTime: 30_000,
   });
 

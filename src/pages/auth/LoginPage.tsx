@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Eye, EyeOff, Layers, Lock, Mail, ArrowRight, ShieldCheck, Users, Building2 } from 'lucide-react';
+import { Eye, EyeOff, Lock, Mail, ArrowRight, ShieldCheck, Users, Building2 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/common/ToastNotification';
 import { getApiErrorMessage } from '@/lib/utils';
@@ -53,11 +53,11 @@ export const LoginPage: React.FC = () => {
         <div className="absolute -bottom-32 -left-20 h-96 w-96 rounded-full bg-[#14B8A6]/20 blur-3xl" />
 
         <div className="relative z-10 flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/15 backdrop-blur border border-white/20">
-            <Layers className="h-6 w-6" />
+          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white p-1.5 shadow-sm">
+            <img src="/logo.PNG" alt="Altezzai" className="h-full w-full object-contain" />
           </div>
           <div>
-            <p className="text-lg font-bold tracking-tight">Altezza ERP</p>
+            <p className="text-lg font-bold tracking-tight">Altezzai</p>
             <p className="text-xs text-white/75">Modern Organization Workspace</p>
           </div>
         </div>
@@ -92,7 +92,7 @@ export const LoginPage: React.FC = () => {
         </div>
 
         <p className="relative z-10 text-xs text-white/65">
-          Level 1 Foundation • Ready for Projects, Kanban, Scrum &amp; AI Analytics
+          Simple Employee, Attendance, Task &amp; Finance Management
         </p>
       </div>
 
@@ -100,10 +100,10 @@ export const LoginPage: React.FC = () => {
       <div className="flex items-center justify-center p-6 sm:p-12">
         <div className="w-full max-w-md">
           <div className="lg:hidden mb-8 flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#635BDB] text-white">
-              <Layers className="h-5 w-5" />
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white p-1 border border-slate-200 shadow-xs">
+              <img src="/logo.PNG" alt="Altezzai" className="h-full w-full object-contain" />
             </div>
-            <span className="text-lg font-bold text-[#20243A]">Altezza ERP</span>
+            <span className="text-lg font-bold text-[#20243A]">Altezzai</span>
           </div>
 
           <div className="erp-card p-8 sm:p-9">

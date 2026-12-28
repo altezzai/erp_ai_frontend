@@ -1,0 +1,54 @@
+name: Deploy ERP Altezzai - DEV
+
+on:
+  push:
+    branches:
+      - dev
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Create .env.production file from GitHub Variables
+        run: |
+          cat << 'EOF' > .env.production
+          VITE_API_BASE_URL=${{ vars.VITE_API_BASE_URL_DEV }}
+          VITE_WS_URL=${{ vars.VITE_WS_URL_DEV }}
+          EOF
+
+      - name: Install dependencies and build
+        run: |
+          npm ci
+          npm run build
+
+      - name: Deploy to VPS
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY_DEV }}
+          VPS_USER: ${{ secrets.VPS_USER_DEV }}
+          VPS_HOST: ${{ secrets.VPS_HOST_DEV }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH_DEV }}
+        run: |
+          trap 'rm -f private_key' EXIT
+          echo "$SSH_PRIVATE_KEY" > private_key && chmod 600 private_key
+          rsync -avz --delete -e "ssh -i private_key -o StrictHostKeyChecking=no" dist/ "$VPS_USER@$VPS_HOST:${DEPLOY_PATH}-temp/"
+
+          ssh -i private_key -o StrictHostKeyChecking=no "$VPS_USER@$VPS_HOST" << EOF
+            set -e
+            if [ -d "$DEPLOY_PATH" ]; then
+              rm -rf "${DEPLOY_PATH}-old"
+              mv "$DEPLOY_PATH" "${DEPLOY_PATH}-old"
+            fi
+            mv "${DEPLOY_PATH}-temp" "$DEPLOY_PATH"
+            rm -rf "${DEPLOY_PATH}-old"
+            sudo systemctl reload caddy
+          EOF

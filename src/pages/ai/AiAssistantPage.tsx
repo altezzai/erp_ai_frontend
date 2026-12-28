@@ -133,7 +133,7 @@ export const AiAssistantPage: React.FC = () => {
           <div className="flex gap-2">
             <input
               className="erp-input flex-1"
-              placeholder="Ask Altezza AI about your authorized ERP data..."
+              placeholder="Ask Altezzai AI about your authorized ERP data..."
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && prompt.trim() && sendChat.mutate(prompt.trim())}

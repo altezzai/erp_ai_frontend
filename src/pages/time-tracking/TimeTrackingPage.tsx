@@ -30,7 +30,7 @@ export const TimeTrackingPage: React.FC = () => {
 
   const tasksQuery = useQuery({
     queryKey: ['tasks', 'selector-list'],
-    queryFn: async () => unwrap<PaginatedResponse<TaskItem>>(await api.get('/tasks?limit=100')),
+    queryFn: async () => unwrap<PaginatedResponse<TaskItem>>(await api.get('/tasks')),
   });
 
   const activeTimerQuery = useQuery({
