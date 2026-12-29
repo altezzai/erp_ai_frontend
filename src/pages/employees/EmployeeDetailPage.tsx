@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, FileText, FolderKanban, Mail, Trash2 } from 'lucide-react';
+import { ArrowLeft, FileText, Mail, Pencil, Trash2 } from 'lucide-react';
 import { api, unwrap } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/common/ToastNotification';
@@ -10,6 +10,7 @@ import { StatusBadge } from '@/components/common/StatusBadge';
 import { ActivityTimeline } from '@/components/common/ActivityTimeline';
 import { FileUploader } from '@/components/common/FileUploader';
 import { LoadingSkeleton } from '@/components/common/LoadingSkeleton';
+import { EditEmployeeDialog } from '@/components/employees/EditEmployeeDialog';
 import { formatDate, getApiErrorMessage } from '@/lib/utils';
 import type { ActivityLogItem, Employee, PaginatedResponse } from '@/types/erp';
 
@@ -20,6 +21,7 @@ export const EmployeeDetailPage: React.FC = () => {
   const queryClient = useQueryClient();
   const canEdit = hasPermission('employees:edit');
   const [docTitle, setDocTitle] = useState('');
+  const [editOpen, setEditOpen] = useState(false);
 
   const { data: emp, isLoading } = useQuery({
     queryKey: ['employees', id],
@@ -105,8 +107,11 @@ export const EmployeeDetailPage: React.FC = () => {
         actions={
           canEdit && (
             <div className="flex flex-wrap items-center gap-2">
+              <button type="button" onClick={() => setEditOpen(true)} className="erp-btn-primary text-xs py-1.5 px-3">
+                <Pencil className="h-3.5 w-3.5" /> Edit Employee
+              </button>
               {!emp.user && hasPermission('users:create') && (
-                <button type="button" onClick={() => inviteMutation.mutate()} className="erp-btn-secondary text-xs">
+                <button type="button" onClick={() => inviteMutation.mutate()} className="erp-btn-secondary text-xs py-1.5 px-3">
                   <Mail className="h-3.5 w-3.5" /> Invite Account
                 </button>
               )}
@@ -194,19 +199,6 @@ export const EmployeeDetailPage: React.FC = () => {
               )}
             </div>
           </div>
-
-          {/* Project History Placeholder for Level 2 */}
-          <div className="erp-card border-dashed border-slate-300 p-6 flex items-center gap-4">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#EEF6FE] text-[#3985E8]">
-              <FolderKanban className="h-5 w-5" />
-            </div>
-            <div>
-              <h3 className="text-sm font-semibold text-[#20243A]">Project &amp; Ticket History (Level 2)</h3>
-              <p className="text-xs text-[#788096]">
-                Assigned projects, active tasks, and sprint contributions will appear here once Level 2 is enabled.
-              </p>
-            </div>
-          </div>
         </div>
 
         <div className="space-y-6">
@@ -255,6 +247,8 @@ export const EmployeeDetailPage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      <EditEmployeeDialog employee={editOpen ? emp : null} onClose={() => setEditOpen(false)} />
     </div>
   );
 };

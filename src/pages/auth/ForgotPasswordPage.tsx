@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, Mail, CheckCircle2 } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Mail, CheckCircle2 } from 'lucide-react';
 import { api, unwrap } from '@/lib/api';
 import { useToast } from '@/components/common/ToastNotification';
 import { getApiErrorMessage } from '@/lib/utils';
@@ -11,6 +11,8 @@ export const ForgotPasswordPage: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const [devToken, setDevToken] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
+  const [emailSent, setEmailSent] = useState(true);
+  const [responseMessage, setResponseMessage] = useState('');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -18,10 +20,17 @@ export const ForgotPasswordPage: React.FC = () => {
     setSubmitting(true);
     try {
       const res = await api.post('/auth/forgot-password', { email });
-      const data = unwrap<{ message: string; devResetToken?: string }>(res);
+      const data = unwrap<{ message: string; emailSent?: boolean; devResetToken?: string }>(res);
+      const delivered = data.emailSent !== false;
       setSent(true);
+      setEmailSent(delivered);
+      setResponseMessage(data.message || '');
       if (data.devResetToken) setDevToken(data.devResetToken);
-      toast({ title: 'Reset link generated', description: data.message, variant: 'success' });
+      toast({
+        title: delivered ? 'Reset email sent' : 'Reset requested, email not delivered',
+        description: data.message,
+        variant: delivered ? 'success' : 'warning',
+      });
     } catch (error) {
       toast({ title: 'Request failed', description: getApiErrorMessage(error), variant: 'error' });
     } finally {
@@ -38,19 +47,36 @@ export const ForgotPasswordPage: React.FC = () => {
 
         <h1 className="mt-4 text-2xl font-bold text-[#20243A]">Reset your password</h1>
         <p className="mt-1.5 text-sm text-[#788096]">
-          Enter your work email and we will generate a secure password reset token.
+          Enter your work email and we will send you a secure password reset link.
         </p>
 
         {sent ? (
-          <div className="mt-6 rounded-xl bg-emerald-50 border border-emerald-200 p-4 text-sm text-emerald-900 space-y-2">
+          <div
+            className={`mt-6 rounded-xl border p-4 text-sm space-y-2 ${
+              emailSent
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                : 'bg-amber-50 border-amber-200 text-amber-900'
+            }`}
+          >
             <div className="flex items-center gap-2 font-semibold">
-              <CheckCircle2 className="h-4 w-4 text-[#16A34A]" /> Check your email
+              {emailSent ? (
+                <>
+                  <CheckCircle2 className="h-4 w-4 text-[#16A34A]" /> Check your email
+                </>
+              ) : (
+                <>
+                  <AlertTriangle className="h-4 w-4 text-[#F59E0B]" /> Email could not be sent
+                </>
+              )}
             </div>
             <p className="text-xs">
-              If an account exists for <strong>{email}</strong>, a reset link has been issued.
+              {responseMessage ||
+                (emailSent
+                  ? `If an account exists for ${email}, a password reset link has been sent.`
+                  : 'We could not deliver the reset email right now. Please contact your administrator.')}
             </p>
             {devToken && (
-              <div className="mt-2 rounded-lg bg-white p-2.5 border border-emerald-200 text-xs">
+              <div className="mt-2 rounded-lg bg-white p-2.5 border border-slate-200 text-xs">
                 <p className="font-semibold text-[#20243A]">Dev Mode Reset Link:</p>
                 <Link
                   to={`/reset-password?token=${devToken}`}

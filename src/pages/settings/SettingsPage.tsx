@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { KeyRound, Laptop, Mail, Plus, Shield, Trash2, User } from 'lucide-react';
+import { AlertTriangle, Check, CheckCircle2, Copy, KeyRound, Laptop, Mail, Plus, Shield, Trash2, User } from 'lucide-react';
 import { api, unwrap } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/common/ToastNotification';
@@ -34,7 +34,13 @@ export const SettingsPage: React.FC = () => {
   // Invite form
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteRoleId, setInviteRoleId] = useState('');
-  const [lastInviteUrl, setLastInviteUrl] = useState<string | null>(null);
+  const [lastInviteResult, setLastInviteResult] = useState<{
+    email: string;
+    activationUrl: string;
+    emailSent: boolean;
+    emailError?: string;
+  } | null>(null);
+  const [copiedInvite, setCopiedInvite] = useState(false);
 
   // Designation form
   const [desName, setDesName] = useState('');
@@ -101,18 +107,53 @@ export const SettingsPage: React.FC = () => {
   });
 
   const inviteMutation = useMutation({
-    mutationFn: async () =>
-      unwrap<{ activationUrl: string }>(
+    mutationFn: async () => {
+      const targetEmail = inviteEmail;
+      const data = unwrap<{
+        activationUrl?: string;
+        emailSent?: boolean;
+        emailError?: string;
+        invitation?: {
+          activationUrl?: string;
+          emailSent?: boolean;
+          emailError?: string;
+        };
+      }>(
         await api.post('/auth/invitations', {
-          email: inviteEmail,
+          email: targetEmail,
           roleId: inviteRoleId || undefined,
         }),
-      ),
-    onSuccess: (res) => {
+      );
+      return { targetEmail, data };
+    },
+    onSuccess: ({ targetEmail, data }) => {
+      const activationUrl = data.activationUrl ?? data.invitation?.activationUrl ?? '';
+      const emailSent = Boolean(data.emailSent ?? data.invitation?.emailSent);
+      const emailError = data.emailError ?? data.invitation?.emailError;
+
       setInviteEmail('');
-      setLastInviteUrl(res.activationUrl);
+      setCopiedInvite(false);
+      setLastInviteResult({
+        email: targetEmail,
+        activationUrl,
+        emailSent,
+        emailError,
+      });
       void queryClient.invalidateQueries({ queryKey: ['auth', 'invitations'] });
-      toast({ title: 'Invitation created', variant: 'success' });
+
+      if (emailSent) {
+        toast({
+          title: 'Invitation email sent',
+          description: `Activation email delivered to ${targetEmail}.`,
+          variant: 'success',
+        });
+      } else {
+        toast({
+          title: 'Invitation created, email not sent',
+          description: 'Copy and share the activation link manually.',
+          variant: 'warning',
+        });
+      }
     },
     onError: (err) => toast({ title: 'Invite failed', description: getApiErrorMessage(err), variant: 'error' }),
   });
@@ -280,10 +321,51 @@ export const SettingsPage: React.FC = () => {
               <button type="submit" disabled={inviteMutation.isPending} className="erp-btn-primary">
                 <Mail className="h-4 w-4" /> Send Invitation
               </button>
-              {lastInviteUrl && (
-                <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-xs break-all">
-                  <p className="font-semibold text-emerald-900">Activation Link:</p>
-                  <p className="mt-1 font-mono text-emerald-800">{lastInviteUrl}</p>
+              {lastInviteResult && (
+                <div
+                  className={`rounded-xl border p-3.5 text-xs space-y-2 ${
+                    lastInviteResult.emailSent
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                      : 'bg-amber-50 border-amber-200 text-amber-900'
+                  }`}
+                >
+                  <div className="flex items-start gap-2 font-semibold">
+                    {lastInviteResult.emailSent ? (
+                      <>
+                        <CheckCircle2 className="h-4 w-4 text-[#16A34A] shrink-0 mt-0.5" />
+                        <span>Invitation email sent to {lastInviteResult.email}</span>
+                      </>
+                    ) : (
+                      <>
+                        <AlertTriangle className="h-4 w-4 text-[#F59E0B] shrink-0 mt-0.5" />
+                        <div>
+                          <p>Invitation created, but email could not be sent</p>
+                          {lastInviteResult.emailError && (
+                            <p className="font-normal text-amber-800 mt-0.5">{lastInviteResult.emailError}</p>
+                          )}
+                        </div>
+                      </>
+                    )}
+                  </div>
+                  {lastInviteResult.activationUrl && (
+                    <div className="space-y-2">
+                      <p className="font-mono break-all rounded-lg bg-white/80 border border-slate-200/80 p-2 text-[#20243A]">
+                        {lastInviteResult.activationUrl}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await navigator.clipboard.writeText(lastInviteResult.activationUrl);
+                          setCopiedInvite(true);
+                          toast({ title: 'Activation link copied', variant: 'success' });
+                        }}
+                        className="erp-btn-secondary py-1.5 px-3 text-xs"
+                      >
+                        {copiedInvite ? <Check className="h-3.5 w-3.5 text-[#16A34A]" /> : <Copy className="h-3.5 w-3.5" />}
+                        {copiedInvite ? 'Copied' : 'Copy Activation Link'}
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </form>

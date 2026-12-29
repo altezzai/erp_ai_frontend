@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Download, Eye, Mail, Plus, Trash2, Upload } from 'lucide-react';
+import { AlertTriangle, Check, CheckCircle2, Copy, Download, Eye, Mail, Pencil, Plus, Trash2, Upload } from 'lucide-react';
 import { api, unwrap } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/common/ToastNotification';
@@ -17,6 +17,7 @@ import { DepartmentSelector } from '@/components/common/DepartmentSelector';
 import { EmployeeSelector } from '@/components/common/EmployeeSelector';
 import { RoleSelector } from '@/components/common/RoleSelector';
 import { FileUploader } from '@/components/common/FileUploader';
+import { EditEmployeeDialog } from '@/components/employees/EditEmployeeDialog';
 import { formatDate, getApiErrorMessage } from '@/lib/utils';
 import type { Designation, Employee, PaginatedResponse } from '@/types/erp';
 
@@ -35,8 +36,15 @@ export const EmployeesPage: React.FC = () => {
 
   const [addOpen, setAddOpen] = useState(params.get('action') === 'add');
   const [importOpen, setImportOpen] = useState(false);
+  const [editTarget, setEditTarget] = useState<Employee | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Employee | null>(null);
-  const [inviteLinkModal, setInviteLinkModal] = useState<string | null>(null);
+  const [inviteResultModal, setInviteResultModal] = useState<{
+    email: string;
+    activationUrl: string;
+    emailSent: boolean;
+    emailError?: string;
+  } | null>(null);
+  const [copiedLink, setCopiedLink] = useState(false);
 
   // Onboarding form state
   const [firstName, setFirstName] = useState('');
@@ -95,11 +103,25 @@ export const EmployeesPage: React.FC = () => {
         sendInvitation,
         inviteRoleId: sendInvitation && inviteRoleId ? inviteRoleId : undefined,
       });
-      return unwrap<{ employee: Employee; invitation?: { activationUrl?: string } | null }>(res);
+      return unwrap<{
+        employee: Employee;
+        emailSent?: boolean;
+        activationUrl?: string;
+        invitation?: {
+          activationUrl?: string;
+          emailSent?: boolean;
+          emailError?: string;
+        } | null;
+      }>(res);
     },
     onSuccess: (res) => {
       void queryClient.invalidateQueries({ queryKey: ['employees'] });
       void queryClient.invalidateQueries({ queryKey: ['employees-selector'] });
+      const invitedEmail = res.employee.email;
+      const activationUrl = res.invitation?.activationUrl ?? res.activationUrl;
+      const emailSent = res.invitation?.emailSent ?? res.emailSent;
+      const emailError = res.invitation?.emailError;
+
       setAddOpen(false);
       setFirstName('');
       setLastName('');
@@ -107,9 +129,35 @@ export const EmployeesPage: React.FC = () => {
       setPhone('');
       setSkillsText('');
       setSendInvitation(false);
-      toast({ title: 'Employee onboarded', description: `${res.employee.firstName} ${res.employee.lastName} added to directory.`, variant: 'success' });
-      if (res.invitation?.activationUrl) {
-        setInviteLinkModal(res.invitation.activationUrl);
+
+      if (activationUrl) {
+        const wasSent = Boolean(emailSent);
+        if (wasSent) {
+          toast({
+            title: 'Employee onboarded & invitation sent',
+            description: `Invitation email sent to ${invitedEmail}.`,
+            variant: 'success',
+          });
+        } else {
+          toast({
+            title: 'Employee created, email not sent',
+            description: 'Copy and share the activation link manually with the employee.',
+            variant: 'warning',
+          });
+        }
+        setCopiedLink(false);
+        setInviteResultModal({
+          email: invitedEmail,
+          activationUrl,
+          emailSent: wasSent,
+          emailError,
+        });
+      } else {
+        toast({
+          title: 'Employee onboarded',
+          description: `${res.employee.firstName} ${res.employee.lastName} added to directory.`,
+          variant: 'success',
+        });
       }
     },
     onError: (err) => toast({ title: 'Failed to add employee', description: getApiErrorMessage(err), variant: 'error' }),
@@ -228,6 +276,16 @@ export const EmployeesPage: React.FC = () => {
           <Link to={`/employees/${e.id}`} className="rounded-lg p-1.5 text-[#788096] hover:bg-slate-100 hover:text-[#635BDB]" title="View profile">
             <Eye className="h-4 w-4" />
           </Link>
+          {hasPermission('employees:edit') && (
+            <button
+              type="button"
+              onClick={() => setEditTarget(e)}
+              className="rounded-lg p-1.5 text-[#788096] hover:bg-[#F1F0FE] hover:text-[#635BDB]"
+              title="Edit employee"
+            >
+              <Pencil className="h-4 w-4" />
+            </button>
+          )}
           {hasPermission('employees:delete') && (
             <button type="button" onClick={() => setDeleteTarget(e)} className="rounded-lg p-1.5 text-[#788096] hover:bg-red-50 hover:text-[#EF4444]" title="Delete">
               <Trash2 className="h-4 w-4" />
@@ -416,19 +474,61 @@ export const EmployeesPage: React.FC = () => {
 
       {/* Generated Activation Link Modal */}
       <FormDialog
-        open={Boolean(inviteLinkModal)}
-        onClose={() => setInviteLinkModal(null)}
-        title="Invitation Created"
-        description="Share this secure activation link with the employee so they can set their password."
+        open={Boolean(inviteResultModal)}
+        onClose={() => setInviteResultModal(null)}
+        title={inviteResultModal?.emailSent ? 'Invitation Email Sent' : 'Invitation Created — Email Not Sent'}
+        description={
+          inviteResultModal?.emailSent
+            ? `An activation email was sent to ${inviteResultModal.email}. You can also copy the link below as a backup.`
+            : `The employee was created, but the invitation email to ${inviteResultModal?.email} could not be sent. Share this activation link manually.`
+        }
         maxWidth="sm"
       >
-        <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 text-xs break-all font-mono text-[#20243A]">
-          {inviteLinkModal}
-        </div>
-        <div className="mt-4 flex justify-end">
-          <button type="button" onClick={() => setInviteLinkModal(null)} className="erp-btn-primary">Done</button>
-        </div>
+        {inviteResultModal && (
+          <div className="space-y-3">
+            {inviteResultModal.emailSent ? (
+              <div className="flex items-start gap-2.5 rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-xs text-emerald-900">
+                <CheckCircle2 className="h-4 w-4 text-[#16A34A] shrink-0 mt-0.5" />
+                <span>Invitation email delivered to <strong>{inviteResultModal.email}</strong>.</span>
+              </div>
+            ) : (
+              <div className="flex items-start gap-2.5 rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900">
+                <AlertTriangle className="h-4 w-4 text-[#F59E0B] shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-semibold">Email delivery failed</p>
+                  {inviteResultModal.emailError && (
+                    <p className="mt-0.5 text-amber-800">{inviteResultModal.emailError}</p>
+                  )}
+                </div>
+              </div>
+            )}
+
+            <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 text-xs break-all font-mono text-[#20243A]">
+              {inviteResultModal.activationUrl}
+            </div>
+
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={async () => {
+                  await navigator.clipboard.writeText(inviteResultModal.activationUrl);
+                  setCopiedLink(true);
+                  toast({ title: 'Activation link copied', variant: 'success' });
+                }}
+                className="erp-btn-secondary"
+              >
+                {copiedLink ? <Check className="h-4 w-4 text-[#16A34A]" /> : <Copy className="h-4 w-4" />}
+                {copiedLink ? 'Copied' : 'Copy Link'}
+              </button>
+              <button type="button" onClick={() => setInviteResultModal(null)} className="erp-btn-primary">
+                Done
+              </button>
+            </div>
+          </div>
+        )}
       </FormDialog>
+
+      <EditEmployeeDialog employee={editTarget} onClose={() => setEditTarget(null)} />
 
       <ConfirmationDialog
         open={Boolean(deleteTarget)}
