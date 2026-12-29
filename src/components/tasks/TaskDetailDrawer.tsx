@@ -6,7 +6,6 @@ import {
   Download,
   Eye,
   EyeOff,
-  GitBranch,
   History,
   MessageSquare,
   Paperclip,
@@ -30,7 +29,7 @@ import {
   TaskStatusBadge,
   TaskTypeIcon,
 } from '@/components/projects/ProjectBadges';
-import { formatDateTime, getApiErrorMessage } from '@/lib/utils';
+import { formatDate, formatDateTime, getApiErrorMessage } from '@/lib/utils';
 import type {
   PriorityLevel,
   TaskAttachmentItem,
@@ -49,14 +48,15 @@ export interface TaskDetailDrawerProps {
 export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
   taskId,
   onClose,
-  onSelectTask,
 }) => {
   const { user, hasPermission } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
+  // Managers & Admins (anyone who can assign tasks) can edit priority, due date, estimates, and clone tasks
+  const canManageTask = Boolean(user?.isSuperAdmin || hasPermission('task.assign'));
+
   const [newCheckItem, setNewCheckItem] = useState('');
-  const [newSubtaskTitle, setNewSubtaskTitle] = useState('');
   const [commentBody, setCommentBody] = useState('');
   const [replyToId, setReplyToId] = useState<string | null>(null);
   const [activeBottomTab, setActiveBottomTab] = useState<'comments' | 'activity'>('comments');
@@ -155,16 +155,6 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
   const deleteChecklistMutation = useMutation({
     mutationFn: (id: string) => api.delete(`/checklist-items/${id}`),
     onSuccess: () => refreshTask(),
-  });
-
-  const addSubtaskMutation = useMutation({
-    mutationFn: () => api.post(`/tasks/${taskId}/subtasks`, { title: newSubtaskTitle }),
-    onSuccess: () => {
-      setNewSubtaskTitle('');
-      refreshTask();
-      toast({ title: 'Subtask added', variant: 'success' });
-    },
-    onError: (err) => toast({ title: 'Failed to add subtask', description: getApiErrorMessage(err), variant: 'error' }),
   });
 
   const addCommentMutation = useMutation({
@@ -270,7 +260,7 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
               {isWatching ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
               <span>{task?.watchers?.length ?? 0}</span>
             </button>
-            {hasPermission('task.create') && (
+            {canManageTask && hasPermission('task.create') && (
               <button
                 type="button"
                 onClick={() => cloneMutation.mutate()}
@@ -340,13 +330,15 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
                           {item.title}
                         </span>
                       </label>
-                      <button type="button" onClick={() => deleteChecklistMutation.mutate(item.id)} className="text-slate-400 hover:text-[#EF4444]">
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                      {canManageTask && (
+                        <button type="button" onClick={() => deleteChecklistMutation.mutate(item.id)} className="text-slate-400 hover:text-[#EF4444]">
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
                     </div>
                   ))}
                 </div>
-                {hasPermission('task.update') && (
+                {(canManageTask || hasPermission('task.update')) && (
                   <div className="flex gap-2">
                     <input
                       className="erp-input text-xs"
@@ -364,58 +356,6 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
                       type="button"
                       disabled={!newCheckItem.trim()}
                       onClick={() => addChecklistMutation.mutate()}
-                      className="erp-btn-secondary px-3 text-xs"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              {/* Subtasks */}
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-[#20243A] flex items-center gap-1.5">
-                    <GitBranch className="h-4 w-4 text-[#3985E8]" /> Subtasks ({task.subtasks?.length ?? 0})
-                  </h3>
-                  {(task.subtasks?.length ?? 0) > 0 && (
-                    <span className="text-xs font-semibold text-[#3985E8]">{task.subtaskProgress ?? 0}% done</span>
-                  )}
-                </div>
-                <div className="space-y-1.5">
-                  {(task.subtasks ?? []).map((sub) => (
-                    <button
-                      key={sub.id}
-                      type="button"
-                      onClick={() => onSelectTask?.(sub.id)}
-                      className="flex w-full items-center justify-between gap-2 rounded-lg border border-slate-100 px-3 py-2 text-left hover:bg-slate-50"
-                    >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className="text-xs font-semibold text-[#635BDB]">{sub.taskKey}</span>
-                        <span className="truncate text-sm text-[#20243A]">{sub.title}</span>
-                      </div>
-                      <TaskStatusBadge status={sub.status} />
-                    </button>
-                  ))}
-                </div>
-                {hasPermission('task.create') && (
-                  <div className="flex gap-2">
-                    <input
-                      className="erp-input text-xs"
-                      placeholder="Add a subtask..."
-                      value={newSubtaskTitle}
-                      onChange={(e) => setNewSubtaskTitle(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' && newSubtaskTitle.trim()) {
-                          e.preventDefault();
-                          addSubtaskMutation.mutate();
-                        }
-                      }}
-                    />
-                    <button
-                      type="button"
-                      disabled={!newSubtaskTitle.trim() || addSubtaskMutation.isPending}
-                      onClick={() => addSubtaskMutation.mutate()}
                       className="erp-btn-secondary px-3 text-xs"
                     >
                       <Plus className="h-3.5 w-3.5" />
@@ -595,58 +535,83 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
 
               <div>
                 <label className="erp-label">Priority</label>
-                <select
-                  className="erp-input bg-white"
-                  disabled={!hasPermission('task.update')}
-                  value={task.priority}
-                  onChange={(e) => updateFieldMutation.mutate({ priority: e.target.value as PriorityLevel })}
-                >
-                  <option value="lowest">Lowest</option>
-                  <option value="low">Low</option>
-                  <option value="medium">Medium</option>
-                  <option value="high">High</option>
-                  <option value="highest">Highest</option>
-                </select>
-                <div className="mt-1.5"><TaskPriorityBadge priority={task.priority} /></div>
+                {canManageTask ? (
+                  <>
+                    <select
+                      className="erp-input bg-white"
+                      disabled={!hasPermission('task.update')}
+                      value={task.priority}
+                      onChange={(e) => updateFieldMutation.mutate({ priority: e.target.value as PriorityLevel })}
+                    >
+                      <option value="lowest">Lowest</option>
+                      <option value="low">Low</option>
+                      <option value="medium">Medium</option>
+                      <option value="high">High</option>
+                      <option value="highest">Highest</option>
+                    </select>
+                    <div className="mt-1.5"><TaskPriorityBadge priority={task.priority} /></div>
+                  </>
+                ) : (
+                  <div className="pt-1"><TaskPriorityBadge priority={task.priority} /></div>
+                )}
               </div>
 
               <div>
                 <label className="erp-label">Primary Assignee</label>
-                <EmployeeSelector
-                  value={task.primaryAssigneeId ?? ''}
-                  onChange={(val) => assignMutation.mutate(val)}
-                  disabled={!hasPermission('task.assign')}
-                  placeholder="Unassigned"
-                  className="bg-white"
-                />
+                {canManageTask ? (
+                  <EmployeeSelector
+                    value={task.primaryAssigneeId ?? ''}
+                    onChange={(val) => assignMutation.mutate(val)}
+                    placeholder="Unassigned"
+                    className="bg-white"
+                  />
+                ) : (
+                  <p className="text-sm font-medium text-[#20243A] pt-0.5">
+                    {task.primaryAssignee
+                      ? `${task.primaryAssignee.firstName} ${task.primaryAssignee.lastName}`
+                      : 'Unassigned'}
+                  </p>
+                )}
               </div>
 
               <div>
                 <label className="erp-label">Due Date</label>
-                <input
-                  type="date"
-                  className="erp-input bg-white"
-                  disabled={!hasPermission('task.update')}
-                  value={task.dueDate ?? ''}
-                  onChange={(e) => updateFieldMutation.mutate({ dueDate: e.target.value || null })}
-                />
+                {canManageTask ? (
+                  <input
+                    type="date"
+                    className="erp-input bg-white"
+                    disabled={!hasPermission('task.update')}
+                    value={task.dueDate ? task.dueDate.slice(0, 10) : ''}
+                    onChange={(e) => updateFieldMutation.mutate({ dueDate: e.target.value || null })}
+                  />
+                ) : (
+                  <p className="text-sm font-medium text-[#20243A] pt-0.5">
+                    {formatDate(task.dueDate)}
+                  </p>
+                )}
               </div>
 
               <div>
                 <label className="erp-label">Estimated Hours</label>
-                <input
-                  type="number"
-                  min={0}
-                  step={0.5}
-                  className="erp-input bg-white"
-                  disabled={!hasPermission('task.update')}
-                  defaultValue={task.estimatedHours ?? ''}
-                  onBlur={(e) =>
-                    updateFieldMutation.mutate({
-                      estimatedHours: e.target.value ? Number(e.target.value) : null,
-                    })
-                  }
-                />
+                {canManageTask ? (
+                  <input
+                    type="number"
+                    min={0}
+                    step={0.5}
+                    className="erp-input bg-white"
+                    disabled={!hasPermission('task.update')}
+                    defaultValue={task.estimatedHours ?? ''}
+                    onBlur={(e) =>
+                      updateFieldMutation.mutate({
+                        estimatedHours: e.target.value ? Number(e.target.value) : null,
+                      })
+                    }
+                  />
+                ) : (
+                  <p className="text-sm font-medium text-[#20243A] pt-0.5">
+                    {task.estimatedHours != null ? `${task.estimatedHours}h` : '—'}
+                  </p>
+                )}
               </div>
 
               <div className="border-t border-slate-200/70 pt-4 space-y-2 text-xs text-[#788096]">
