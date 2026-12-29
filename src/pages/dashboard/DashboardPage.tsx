@@ -20,6 +20,8 @@ import { StatCardSkeleton } from '@/components/common/LoadingSkeleton';
 import { UserAvatar } from '@/components/common/UserAvatar';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { ActivityTimeline } from '@/components/common/ActivityTimeline';
+import { AttendanceQuickCard } from '@/components/attendance/AttendanceQuickCard';
+import { isModuleEnabled } from '@/config/modules';
 import type { ActivityLogItem, Employee, NotificationItem } from '@/types/erp';
 
 type DashboardTab = 'admin' | 'hr' | 'employee';
@@ -120,6 +122,8 @@ export const DashboardPage: React.FC = () => {
           ) : undefined
         }
       />
+
+      {isModuleEnabled('attendance') && <AttendanceQuickCard />}
 
       {/* ADMIN DASHBOARD */}
       {activeTab === 'admin' && (
