@@ -12,13 +12,13 @@ export const ENABLED_MODULES = {
   organization: true,
   attendance: true,
   timeTracking: true,
+  projects: true,
   tasks: true,
   finance: true,
   roles: true,
   settings: true,
 
   // Advanced ERP & Agile modules (hidden to keep the workspace simple)
-  projects: false,
   boards: false,
   workflows: false,
   calendar: false,

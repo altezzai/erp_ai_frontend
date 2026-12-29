@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, RotateCcw } from 'lucide-react';
+import { Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { api, unwrap } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/common/ToastNotification';
@@ -9,6 +9,7 @@ import { PageHeader } from '@/components/common/PageHeader';
 import { DataTable, type ColumnDef } from '@/components/common/DataTable';
 import { SearchInput } from '@/components/common/SearchInput';
 import { FilterDropdown } from '@/components/common/FilterDropdown';
+import { ConfirmationDialog } from '@/components/common/ConfirmationDialog';
 import { UserAvatar } from '@/components/common/UserAvatar';
 import { ProjectSelector } from '@/components/projects/ProjectSelector';
 import { TaskPriorityBadge, TaskStatusBadge, TaskTypeIcon } from '@/components/projects/ProjectBadges';
@@ -35,6 +36,8 @@ export const TasksPage: React.FC = () => {
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(params.get('taskId'));
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [bulkStatusId, setBulkStatusId] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState<TaskItem | null>(null);
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
 
   const tasksQuery = useQuery({
     queryKey: ['tasks', { page, search, projectId, statusId, priority, dueFilter }],
@@ -67,6 +70,40 @@ export const TasksPage: React.FC = () => {
       toast({ title: 'Bulk status update applied', variant: 'success' });
     },
     onError: (err) => toast({ title: 'Bulk update failed', description: getApiErrorMessage(err), variant: 'error' }),
+  });
+
+  const deleteTaskMutation = useMutation({
+    mutationFn: (id: string) => api.delete(`/tasks/${id}`),
+    onSuccess: (_, deletedId) => {
+      setDeleteTarget(null);
+      setSelectedIds((prev) => prev.filter((x) => x !== deletedId));
+      if (selectedTaskId === deletedId) {
+        setSelectedTaskId(null);
+        setParams({});
+      }
+      void queryClient.invalidateQueries({ queryKey: ['tasks'] });
+      void queryClient.invalidateQueries({ queryKey: ['my-work'] });
+      toast({ title: 'Task deleted', variant: 'success' });
+    },
+    onError: (err) => toast({ title: 'Delete failed', description: getApiErrorMessage(err), variant: 'error' }),
+  });
+
+  const bulkDeleteMutation = useMutation({
+    mutationFn: async (ids: string[]) => {
+      await Promise.all(ids.map((id) => api.delete(`/tasks/${id}`)));
+    },
+    onSuccess: (_, ids) => {
+      setBulkDeleteOpen(false);
+      setSelectedIds([]);
+      if (selectedTaskId && ids.includes(selectedTaskId)) {
+        setSelectedTaskId(null);
+        setParams({});
+      }
+      void queryClient.invalidateQueries({ queryKey: ['tasks'] });
+      void queryClient.invalidateQueries({ queryKey: ['my-work'] });
+      toast({ title: `Deleted ${ids.length} task(s)`, variant: 'success' });
+    },
+    onError: (err) => toast({ title: 'Bulk delete failed', description: getApiErrorMessage(err), variant: 'error' }),
   });
 
   const clearFilters = () => {
@@ -148,6 +185,26 @@ export const TasksPage: React.FC = () => {
       header: 'Due Date',
       render: (t) => <span className="text-xs text-[#788096]">{formatDate(t.dueDate)}</span>,
     },
+    ...(hasPermission('task.delete')
+      ? [
+          {
+            key: 'actions',
+            header: 'Actions',
+            className: 'text-right w-20',
+            render: (t: TaskItem) => (
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(t)}
+                className="rounded-lg p-1.5 text-[#788096] hover:bg-red-50 hover:text-[#EF4444] transition"
+                title={`Delete ${t.taskKey}`}
+                aria-label={`Delete ${t.taskKey}`}
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+            ),
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -164,30 +221,44 @@ export const TasksPage: React.FC = () => {
         }
       />
 
-      {selectedIds.length > 0 && hasPermission('task.update') && (
+      {selectedIds.length > 0 && (hasPermission('task.update') || hasPermission('task.delete')) && (
         <div className="mb-4 erp-card bg-[#F1F0FE]/60 border-[#635BDB]/30 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           <span className="text-xs font-semibold text-[#635BDB]">
             {selectedIds.length} task(s) selected
           </span>
-          <div className="flex items-center gap-2">
-            <select
-              className="erp-input w-44 py-1.5 text-xs bg-white"
-              value={bulkStatusId}
-              onChange={(e) => setBulkStatusId(e.target.value)}
-            >
-              <option value="">Change status to...</option>
-              {(statusesQuery.data ?? []).map((s) => (
-                <option key={s.id} value={s.id}>{s.name}</option>
-              ))}
-            </select>
-            <button
-              type="button"
-              disabled={!bulkStatusId || bulkMutation.isPending}
-              onClick={() => bulkMutation.mutate()}
-              className="erp-btn-primary py-1.5 text-xs"
-            >
-              Apply
-            </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {hasPermission('task.update') && (
+              <>
+                <select
+                  className="erp-input w-44 py-1.5 text-xs bg-white"
+                  value={bulkStatusId}
+                  onChange={(e) => setBulkStatusId(e.target.value)}
+                >
+                  <option value="">Change status to...</option>
+                  {(statusesQuery.data ?? []).map((s) => (
+                    <option key={s.id} value={s.id}>{s.name}</option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  disabled={!bulkStatusId || bulkMutation.isPending}
+                  onClick={() => bulkMutation.mutate()}
+                  className="erp-btn-primary py-1.5 text-xs"
+                >
+                  Apply
+                </button>
+              </>
+            )}
+            {hasPermission('task.delete') && (
+              <button
+                type="button"
+                disabled={bulkDeleteMutation.isPending}
+                onClick={() => setBulkDeleteOpen(true)}
+                className="erp-btn-danger py-1.5 text-xs"
+              >
+                <Trash2 className="h-3.5 w-3.5" /> Delete ({selectedIds.length})
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -250,6 +321,26 @@ export const TasksPage: React.FC = () => {
           setParams({});
         }}
         onSelectTask={setSelectedTaskId}
+      />
+
+      <ConfirmationDialog
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={() => deleteTarget && deleteTaskMutation.mutate(deleteTarget.id)}
+        title="Delete Task"
+        description={`Are you sure you want to delete "${deleteTarget?.taskKey}: ${deleteTarget?.title}"? This action cannot be undone.`}
+        confirmLabel="Delete Task"
+        isLoading={deleteTaskMutation.isPending}
+      />
+
+      <ConfirmationDialog
+        open={bulkDeleteOpen}
+        onClose={() => setBulkDeleteOpen(false)}
+        onConfirm={() => bulkDeleteMutation.mutate(selectedIds)}
+        title={`Delete ${selectedIds.length} Task(s)`}
+        description={`Are you sure you want to permanently delete ${selectedIds.length} selected task(s)? This action cannot be undone.`}
+        confirmLabel="Delete All"
+        isLoading={bulkDeleteMutation.isPending}
       />
     </div>
   );

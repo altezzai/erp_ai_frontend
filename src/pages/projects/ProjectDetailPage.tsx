@@ -9,6 +9,7 @@ import {
   Clock,
   Flag,
   FolderKanban,
+  Pencil,
   Plus,
   RotateCcw,
   Trash2,
@@ -32,6 +33,7 @@ import {
   TaskTypeIcon,
 } from '@/components/projects/ProjectBadges';
 import { MilestoneCard } from '@/components/projects/MilestoneCard';
+import { EditProjectDialog } from '@/components/projects/EditProjectDialog';
 import { QuickCreateTask } from '@/components/tasks/QuickCreateTask';
 import { TaskDetailDrawer } from '@/components/tasks/TaskDetailDrawer';
 import { formatDate, formatDateTime, getApiErrorMessage } from '@/lib/utils';
@@ -55,6 +57,7 @@ export const ProjectDetailPage: React.FC = () => {
 
   const [tab, setTab] = useState<ProjectTab>('overview');
   const [quickTaskOpen, setQuickTaskOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
 
   // Add Member state
@@ -93,7 +96,7 @@ export const ProjectDetailPage: React.FC = () => {
     queryKey: ['tasks', { projectId: id }],
     enabled: tab === 'tasks',
     queryFn: async () =>
-      unwrap<PaginatedResponse<TaskItem>>(await api.get('/tasks', { params: { projectId: id, limit: 50 } })),
+      unwrap<PaginatedResponse<TaskItem>>(await api.get('/tasks', { params: { projectId: id } })),
   });
 
   const membersQuery = useQuery({
@@ -112,7 +115,7 @@ export const ProjectDetailPage: React.FC = () => {
     queryKey: ['projects', id, 'activities'],
     enabled: tab === 'activity',
     queryFn: async () =>
-      unwrap<PaginatedResponse<ProjectActivityItem>>(await api.get(`/projects/${id}/activities?limit=40`)),
+      unwrap<PaginatedResponse<ProjectActivityItem>>(await api.get(`/projects/${id}/activities`)),
   });
 
   const addMemberMutation = useMutation({
@@ -196,6 +199,11 @@ export const ProjectDetailPage: React.FC = () => {
         actions={
           <>
             <ProjectStatusBadge status={project.status} />
+            {hasPermission('project.update') && (
+              <button type="button" onClick={() => setEditOpen(true)} className="erp-btn-secondary">
+                <Pencil className="h-4 w-4" /> Edit Project
+              </button>
+            )}
             {hasPermission('task.create') && (
               <button type="button" onClick={() => setQuickTaskOpen(true)} className="erp-btn-primary">
                 <Plus className="h-4 w-4" /> Add Task
@@ -456,6 +464,7 @@ export const ProjectDetailPage: React.FC = () => {
         </div>
       )}
 
+      <EditProjectDialog project={editOpen ? project : null} onClose={() => setEditOpen(false)} />
       <QuickCreateTask open={quickTaskOpen} onClose={() => setQuickTaskOpen(false)} defaultProjectId={project.id} />
       <TaskDetailDrawer taskId={selectedTaskId} onClose={() => setSelectedTaskId(null)} onSelectTask={setSelectedTaskId} />
 

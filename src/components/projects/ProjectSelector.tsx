@@ -14,7 +14,7 @@ export const ProjectSelector: React.FC<{
 }> = ({ value, onChange, placeholder = 'Select project', className, disabled }) => {
   const { data } = useQuery({
     queryKey: ['projects-selector'],
-    queryFn: async () => unwrap<PaginatedResponse<ProjectItem>>(await api.get('/projects?limit=100')),
+    queryFn: async () => unwrap<PaginatedResponse<ProjectItem>>(await api.get('/projects')),
     staleTime: 30_000,
   });
 

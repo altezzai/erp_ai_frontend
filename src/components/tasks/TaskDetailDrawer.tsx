@@ -23,6 +23,7 @@ import { UserAvatar } from '@/components/common/UserAvatar';
 import { EmployeeSelector } from '@/components/common/EmployeeSelector';
 import { FileUploader } from '@/components/common/FileUploader';
 import { LoadingSkeleton } from '@/components/common/LoadingSkeleton';
+import { ConfirmationDialog } from '@/components/common/ConfirmationDialog';
 import {
   ProjectProgress,
   TaskPriorityBadge,
@@ -59,6 +60,7 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
   const [commentBody, setCommentBody] = useState('');
   const [replyToId, setReplyToId] = useState<string | null>(null);
   const [activeBottomTab, setActiveBottomTab] = useState<'comments' | 'activity'>('comments');
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
 
   const taskQuery = useQuery({
     queryKey: ['tasks', taskId],
@@ -211,6 +213,19 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
     onSuccess: () => refreshTask(),
   });
 
+  const deleteTaskMutation = useMutation({
+    mutationFn: () => api.delete(`/tasks/${taskId}`),
+    onSuccess: () => {
+      setDeleteConfirmOpen(false);
+      void queryClient.invalidateQueries({ queryKey: ['tasks'] });
+      void queryClient.invalidateQueries({ queryKey: ['my-work'] });
+      void queryClient.invalidateQueries({ queryKey: ['projects'] });
+      toast({ title: 'Task deleted', variant: 'success' });
+      onClose();
+    },
+    onError: (err) => toast({ title: 'Delete failed', description: getApiErrorMessage(err), variant: 'error' }),
+  });
+
   const handleDownload = async (att: TaskAttachmentItem) => {
     try {
       const res = await api.get(`/attachments/${att.id}/download`, { responseType: 'blob' });
@@ -263,6 +278,17 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
                 title="Clone task"
               >
                 <Copy className="h-3.5 w-3.5" />
+              </button>
+            )}
+            {hasPermission('task.delete') && (
+              <button
+                type="button"
+                onClick={() => setDeleteConfirmOpen(true)}
+                className="erp-btn-secondary px-2.5 py-1.5 text-xs text-[#EF4444] hover:bg-red-50 hover:border-red-200"
+                title="Delete task"
+                aria-label="Delete task"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
               </button>
             )}
             <button
@@ -660,6 +686,16 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
           </div>
         )}
       </div>
+
+      <ConfirmationDialog
+        open={deleteConfirmOpen}
+        onClose={() => setDeleteConfirmOpen(false)}
+        onConfirm={() => deleteTaskMutation.mutate()}
+        title="Delete Task"
+        description={`Are you sure you want to delete "${task?.taskKey}: ${task?.title}"? This action cannot be undone.`}
+        confirmLabel="Delete Task"
+        isLoading={deleteTaskMutation.isPending}
+      />
     </div>
   );
 };

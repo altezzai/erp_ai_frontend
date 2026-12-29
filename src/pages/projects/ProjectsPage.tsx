@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { FolderKanban, LayoutGrid, List, Plus } from 'lucide-react';
+import { FolderKanban, LayoutGrid, List, Pencil, Plus } from 'lucide-react';
 import { api, unwrap } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/common/ToastNotification';
@@ -16,6 +16,7 @@ import { EmployeeSelector } from '@/components/common/EmployeeSelector';
 import { DepartmentSelector } from '@/components/common/DepartmentSelector';
 import { TeamSelector } from '@/components/common/TeamSelector';
 import { ProjectCard } from '@/components/projects/ProjectCard';
+import { EditProjectDialog } from '@/components/projects/EditProjectDialog';
 import { ProjectProgress, ProjectStatusBadge, TaskPriorityBadge } from '@/components/projects/ProjectBadges';
 import { formatDate, getApiErrorMessage } from '@/lib/utils';
 import type { PaginatedResponse } from '@/types/erp';
@@ -38,6 +39,7 @@ export const ProjectsPage: React.FC = () => {
   const queryClient = useQueryClient();
 
   const [view, setView] = useState<'grid' | 'table'>('grid');
+  const [editTarget, setEditTarget] = useState<ProjectItem | null>(null);
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
   const [categoryId, setCategoryId] = useState('');
@@ -66,7 +68,6 @@ export const ProjectsPage: React.FC = () => {
         await api.get('/projects', {
           params: {
             page,
-            limit: 12,
             search: search || undefined,
             status: status || undefined,
             categoryId: categoryId || undefined,
@@ -138,6 +139,26 @@ export const ProjectsPage: React.FC = () => {
       header: 'Target Date',
       render: (p) => <span className="text-xs text-[#788096]">{formatDate(p.endDate)}</span>,
     },
+    ...(hasPermission('project.update')
+      ? [
+          {
+            key: 'actions',
+            header: 'Actions',
+            className: 'text-right w-20',
+            render: (p: ProjectItem) => (
+              <button
+                type="button"
+                onClick={() => setEditTarget(p)}
+                className="rounded-lg p-1.5 text-[#788096] hover:bg-[#F1F0FE] hover:text-[#635BDB] transition"
+                title={`Edit ${p.name}`}
+                aria-label={`Edit ${p.name}`}
+              >
+                <Pencil className="h-4 w-4" />
+              </button>
+            ),
+          },
+        ]
+      : []),
   ];
 
   const projects = data?.items ?? [];
@@ -356,6 +377,8 @@ export const ProjectsPage: React.FC = () => {
           </div>
         </form>
       </FormDialog>
+
+      <EditProjectDialog project={editTarget} onClose={() => setEditTarget(null)} />
     </div>
   );
 };
