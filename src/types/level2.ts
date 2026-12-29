@@ -57,7 +57,9 @@ export interface ProjectItem {
   projectLeadId?: string | null;
   projectLead?: Employee | null;
   departmentId?: string | null;
+  department?: { id: string; name: string; code?: string } | null;
   teamId?: string | null;
+  team?: { id: string; name: string; code?: string } | null;
   visibility: 'organization' | 'private' | 'team';
   budget?: number | null;
   goals?: string | null;

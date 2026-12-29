@@ -8,6 +8,8 @@ import { useToast } from '@/components/common/ToastNotification';
 import { PageHeader } from '@/components/common/PageHeader';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { RoleSelector } from '@/components/common/RoleSelector';
+import { UserAvatar } from '@/components/common/UserAvatar';
+import { FileUploader } from '@/components/common/FileUploader';
 import { formatDateTime, getApiErrorMessage } from '@/lib/utils';
 import type { Designation } from '@/types/erp';
 
@@ -86,6 +88,23 @@ export const SettingsPage: React.FC = () => {
       toast({ title: 'Profile saved', variant: 'success' });
     },
     onError: (err) => toast({ title: 'Update failed', description: getApiErrorMessage(err), variant: 'error' }),
+  });
+
+  const avatarMutation = useMutation({
+    mutationFn: async (file: File) => {
+      const fd = new FormData();
+      fd.append('file', file);
+      return api.post('/auth/me/avatar', fd, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+    },
+    onSuccess: async () => {
+      await refreshProfile();
+      void queryClient.invalidateQueries({ queryKey: ['employees'] });
+      void queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+      toast({ title: 'Profile photo updated', variant: 'success' });
+    },
+    onError: (err) => toast({ title: 'Photo upload failed', description: getApiErrorMessage(err), variant: 'error' }),
   });
 
   const passwordMutation = useMutation({
@@ -209,9 +228,34 @@ export const SettingsPage: React.FC = () => {
             e.preventDefault();
             profileMutation.mutate();
           }}
-          className="erp-card p-6 max-w-xl space-y-4"
+          className="erp-card p-6 max-w-xl space-y-5"
         >
           <h2 className="text-base font-semibold text-[#20243A]">Personal Profile</h2>
+
+          <div className="flex flex-col sm:flex-row sm:items-center gap-4 rounded-xl border border-slate-100 bg-slate-50/70 p-4">
+            <UserAvatar
+              firstName={user?.firstName}
+              lastName={user?.lastName}
+              src={user?.avatarUrl}
+              size="lg"
+            />
+            <div className="flex-1 min-w-0 space-y-2">
+              <div>
+                <p className="text-sm font-semibold text-[#20243A]">
+                  {user?.firstName} {user?.lastName}
+                </p>
+                <p className="text-xs text-[#788096]">{user?.email}</p>
+              </div>
+              <FileUploader
+                accept="image/jpeg,image/png,image/webp"
+                label="Upload profile photo"
+                helperText="JPG, PNG, or WebP up to 5MB"
+                isLoading={avatarMutation.isPending}
+                onFileSelect={(file) => avatarMutation.mutate(file)}
+              />
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="erp-label">First Name</label>

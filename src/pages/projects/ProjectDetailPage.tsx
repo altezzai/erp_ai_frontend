@@ -37,7 +37,7 @@ import { EditProjectDialog } from '@/components/projects/EditProjectDialog';
 import { QuickCreateTask } from '@/components/tasks/QuickCreateTask';
 import { TaskDetailDrawer } from '@/components/tasks/TaskDetailDrawer';
 import { formatDate, formatDateTime, getApiErrorMessage } from '@/lib/utils';
-import type { PaginatedResponse } from '@/types/erp';
+import type { Department, PaginatedResponse, Team } from '@/types/erp';
 import type {
   ProjectActivityItem,
   ProjectItem,
@@ -118,6 +118,18 @@ export const ProjectDetailPage: React.FC = () => {
       unwrap<PaginatedResponse<ProjectActivityItem>>(await api.get(`/projects/${id}/activities`)),
   });
 
+  const teamsLookupQuery = useQuery({
+    queryKey: ['teams-selector'],
+    queryFn: async () => unwrap<PaginatedResponse<Team>>(await api.get('/teams')),
+    staleTime: 30_000,
+  });
+
+  const departmentsLookupQuery = useQuery({
+    queryKey: ['departments-selector'],
+    queryFn: async () => unwrap<PaginatedResponse<Department>>(await api.get('/departments')),
+    staleTime: 30_000,
+  });
+
   const addMemberMutation = useMutation({
     mutationFn: () =>
       api.post(`/projects/${id}/members`, {
@@ -177,6 +189,18 @@ export const ProjectDetailPage: React.FC = () => {
   if (dashboardQuery.isLoading || !dashboardQuery.data) return <LoadingSkeleton rows={8} />;
 
   const { project, stats, statusDistribution, upcomingDeadlines, recentActivities } = dashboardQuery.data;
+
+  const assignedTeam =
+    project.team ??
+    (project.teamId
+      ? (teamsLookupQuery.data?.items ?? []).find((t) => t.id === project.teamId) ?? null
+      : null);
+
+  const assignedDepartment =
+    project.department ??
+    (project.departmentId
+      ? (departmentsLookupQuery.data?.items ?? []).find((d) => d.id === project.departmentId) ?? null
+      : null);
 
   const tabs: Array<{ key: ProjectTab; label: string }> = [
     { key: 'overview', label: 'Overview' },
@@ -248,6 +272,84 @@ export const ProjectDetailPage: React.FC = () => {
               </span>
             </div>
             <ProjectProgress value={stats.progress} />
+          </div>
+
+          {/* Ownership & Team Details */}
+          <div className="erp-card p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 text-sm">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#788096]">Project Manager</p>
+              {project.projectManager ? (
+                <div className="mt-1.5 flex items-center gap-2">
+                  <UserAvatar
+                    firstName={project.projectManager.firstName}
+                    lastName={project.projectManager.lastName}
+                    src={project.projectManager.profilePhotoUrl}
+                    size="sm"
+                  />
+                  <span className="font-medium text-[#20243A] truncate">
+                    {project.projectManager.firstName} {project.projectManager.lastName}
+                  </span>
+                </div>
+              ) : (
+                <p className="mt-1.5 text-xs text-[#788096]">Not assigned</p>
+              )}
+            </div>
+
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#788096]">Project Lead</p>
+              {project.projectLead ? (
+                <div className="mt-1.5 flex items-center gap-2">
+                  <UserAvatar
+                    firstName={project.projectLead.firstName}
+                    lastName={project.projectLead.lastName}
+                    src={project.projectLead.profilePhotoUrl}
+                    size="sm"
+                  />
+                  <span className="font-medium text-[#20243A] truncate">
+                    {project.projectLead.firstName} {project.projectLead.lastName}
+                  </span>
+                </div>
+              ) : (
+                <p className="mt-1.5 text-xs text-[#788096]">Not assigned</p>
+              )}
+            </div>
+
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#788096]">Assigned Team</p>
+              {assignedTeam ? (
+                <Link
+                  to={`/teams/${assignedTeam.id}`}
+                  className="mt-1.5 inline-block font-medium text-[#635BDB] hover:underline"
+                >
+                  {assignedTeam.name}
+                </Link>
+              ) : (
+                <p className="mt-1.5 text-xs text-[#788096]">No team assigned</p>
+              )}
+            </div>
+
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#788096]">Department</p>
+              {assignedDepartment ? (
+                <Link
+                  to={`/departments/${assignedDepartment.id}`}
+                  className="mt-1.5 inline-block font-medium text-[#20243A] hover:text-[#635BDB]"
+                >
+                  {assignedDepartment.name}
+                </Link>
+              ) : (
+                <p className="mt-1.5 text-xs text-[#788096]">Not assigned</p>
+              )}
+            </div>
+
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#788096]">Timeline</p>
+              <p className="mt-1.5 text-xs font-medium text-[#20243A]">
+                {project.startDate || project.endDate
+                  ? `${formatDate(project.startDate)} → ${formatDate(project.endDate)}`
+                  : 'No dates set'}
+              </p>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

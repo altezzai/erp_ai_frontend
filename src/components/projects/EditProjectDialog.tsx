@@ -95,6 +95,8 @@ export const EditProjectDialog: React.FC<EditProjectDialogProps> = ({ project, o
       if (project) {
         void queryClient.invalidateQueries({ queryKey: ['projects'] });
         void queryClient.invalidateQueries({ queryKey: ['projects', project.id] });
+        void queryClient.invalidateQueries({ queryKey: ['projects', project.id, 'dashboard'] });
+        void queryClient.invalidateQueries({ queryKey: ['projects', project.id, 'members'] });
         void queryClient.invalidateQueries({ queryKey: ['projects-selector'] });
       }
       toast({
