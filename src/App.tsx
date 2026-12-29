@@ -19,6 +19,7 @@ import { EmployeeDetailPage } from '@/pages/employees/EmployeeDetailPage';
 import { TeamsPage } from '@/pages/teams/TeamsPage';
 import { TeamDetailPage } from '@/pages/teams/TeamDetailPage';
 import { RolesPage } from '@/pages/roles/RolesPage';
+import { TrashPage } from '@/pages/trash/TrashPage';
 import { SettingsPage } from '@/pages/settings/SettingsPage';
 import { ProjectsPage } from '@/pages/projects/ProjectsPage';
 import { ProjectDetailPage } from '@/pages/projects/ProjectDetailPage';
@@ -146,6 +147,7 @@ export const App: React.FC = () => (
                 <Route path="teams" element={<ModuleRoute module="teams"><TeamsPage /></ModuleRoute>} />
                 <Route path="teams/:id" element={<ModuleRoute module="teams"><TeamDetailPage /></ModuleRoute>} />
                 <Route path="roles" element={<ModuleRoute module="roles"><RolesPage /></ModuleRoute>} />
+                <Route path="trash" element={<ModuleRoute module="trash"><TrashPage /></ModuleRoute>} />
                 <Route path="settings" element={<ModuleRoute module="settings"><SettingsPage /></ModuleRoute>} />
               </Route>
 

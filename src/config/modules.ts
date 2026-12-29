@@ -16,6 +16,7 @@ export const ENABLED_MODULES = {
   tasks: true,
   finance: true,
   roles: true,
+  trash: true,
   settings: true,
 
   // Advanced ERP & Agile modules (hidden to keep the workspace simple)

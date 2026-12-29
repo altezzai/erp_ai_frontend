@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Bell, HelpCircle, LogOut, Menu, PanelLeftOpen, Settings, User as UserIcon } from 'lucide-react';
@@ -36,6 +36,7 @@ const ROUTE_LABELS: Record<string, string> = {
   departments: 'Departments',
   teams: 'Teams',
   roles: 'Roles & Permissions',
+  trash: 'Trash',
   settings: 'Settings',
 };
 
@@ -50,6 +51,36 @@ export const AppHeader: React.FC<{
   const queryClient = useQueryClient();
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const notifRef = useRef<HTMLDivElement>(null);
+  const profileRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!notifOpen && !profileOpen) return;
+
+    const handleClickOutside = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (notifOpen && notifRef.current && !notifRef.current.contains(target)) {
+        setNotifOpen(false);
+      }
+      if (profileOpen && profileRef.current && !profileRef.current.contains(target)) {
+        setProfileOpen(false);
+      }
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setNotifOpen(false);
+        setProfileOpen(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [notifOpen, profileOpen]);
 
   const segments = location.pathname.split('/').filter(Boolean);
   const crumbs = segments.map((seg, idx) => ({
@@ -101,7 +132,7 @@ export const AppHeader: React.FC<{
 
       <div className="flex items-center gap-2 sm:gap-3">
         {/* Notifications */}
-        <div className="relative">
+        <div ref={notifRef} className="relative">
           <button
             type="button"
             onClick={() => {
@@ -162,7 +193,7 @@ export const AppHeader: React.FC<{
         </a>
 
         {/* Profile Dropdown */}
-        <div className="relative">
+        <div ref={profileRef} className="relative">
           <button
             type="button"
             onClick={() => {

@@ -31,6 +31,7 @@ import {
   Bot,
   Globe2,
   Shield,
+  Trash2,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { isModuleEnabled, type ModuleKey } from '@/config/modules';
@@ -42,6 +43,7 @@ interface NavItem {
   icon: React.ReactNode;
   module: ModuleKey;
   permission?: string;
+  anyPermissions?: string[];
 }
 
 interface NavSection {
@@ -95,6 +97,13 @@ const NAV_SECTIONS: NavSection[] = [
       { label: 'Finance & Billing', to: '/finance', module: 'finance', icon: <DollarSign className="h-[18px] w-[18px]" />, permission: 'finance.view' },
       { label: 'Organization', to: '/organization', module: 'organization', icon: <Building2 className="h-[18px] w-[18px]" />, permission: 'organization:view' },
       { label: 'Roles & Permissions', to: '/roles', module: 'roles', icon: <ShieldCheck className="h-[18px] w-[18px]" />, permission: 'roles:view' },
+      {
+        label: 'Trash',
+        to: '/trash',
+        module: 'trash',
+        icon: <Trash2 className="h-[18px] w-[18px]" />,
+        anyPermissions: ['employees:delete', 'departments:delete', 'teams:delete', 'project.delete', 'task.delete'],
+      },
       { label: 'Settings', to: '/settings', module: 'settings', icon: <Settings className="h-[18px] w-[18px]" /> },
     ],
   },
@@ -110,7 +119,10 @@ export const AppSidebar: React.FC<{
   const visibleSections = NAV_SECTIONS.map((section) => ({
     ...section,
     items: section.items.filter(
-      (item) => isModuleEnabled(item.module) && (!item.permission || hasPermission(item.permission)),
+      (item) =>
+        isModuleEnabled(item.module) &&
+        (!item.permission || hasPermission(item.permission)) &&
+        (!item.anyPermissions || item.anyPermissions.some((p) => hasPermission(p))),
     ),
   })).filter((section) => section.items.length > 0);
 
