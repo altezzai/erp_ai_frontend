@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertCircle,
@@ -24,6 +24,7 @@ import { UserAvatar } from '@/components/common/UserAvatar';
 import { EmployeeSelector } from '@/components/common/EmployeeSelector';
 import { TeamSelector } from '@/components/common/TeamSelector';
 import { FormDialog } from '@/components/common/FormDialog';
+import { ConfirmationDialog } from '@/components/common/ConfirmationDialog';
 import { LoadingSkeleton } from '@/components/common/LoadingSkeleton';
 import {
   ProjectProgress,
@@ -51,6 +52,7 @@ type ProjectTab = 'overview' | 'tasks' | 'members' | 'activity' | 'milestones' |
 
 export const ProjectDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
   const { hasPermission } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -58,6 +60,7 @@ export const ProjectDetailPage: React.FC = () => {
   const [tab, setTab] = useState<ProjectTab>('overview');
   const [quickTaskOpen, setQuickTaskOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
 
   // Add Member state
@@ -186,6 +189,19 @@ export const ProjectDetailPage: React.FC = () => {
     },
   });
 
+  const deleteMutation = useMutation({
+    mutationFn: () => api.delete(`/projects/${id}`),
+    onSuccess: () => {
+      setDeleteOpen(false);
+      void queryClient.invalidateQueries({ queryKey: ['projects'] });
+      void queryClient.invalidateQueries({ queryKey: ['projects-selector'] });
+      void queryClient.invalidateQueries({ queryKey: ['tasks'] });
+      toast({ title: 'Project deleted', variant: 'success' });
+      navigate('/projects', { replace: true });
+    },
+    onError: (err) => toast({ title: 'Delete failed', description: getApiErrorMessage(err), variant: 'error' }),
+  });
+
   if (dashboardQuery.isLoading || !dashboardQuery.data) return <LoadingSkeleton rows={8} />;
 
   const { project, stats, statusDistribution, upcomingDeadlines, recentActivities } = dashboardQuery.data;
@@ -226,6 +242,16 @@ export const ProjectDetailPage: React.FC = () => {
             {hasPermission('project.update') && (
               <button type="button" onClick={() => setEditOpen(true)} className="erp-btn-secondary">
                 <Pencil className="h-4 w-4" /> Edit Project
+              </button>
+            )}
+            {hasPermission('project.delete') && (
+              <button
+                type="button"
+                onClick={() => setDeleteOpen(true)}
+                className="erp-btn-secondary text-[#EF4444] hover:bg-red-50 hover:border-red-200"
+                title="Delete project"
+              >
+                <Trash2 className="h-4 w-4" /> Delete
               </button>
             )}
             {hasPermission('task.create') && (
@@ -563,10 +589,30 @@ export const ProjectDetailPage: React.FC = () => {
               )}
             </button>
           )}
+          {hasPermission('project.delete') && (
+            <div className="border-t border-slate-100 pt-4 space-y-2">
+              <h4 className="text-sm font-semibold text-[#EF4444]">Danger Zone</h4>
+              <p className="text-xs text-[#788096]">
+                Permanently delete this project. This action cannot be undone.
+              </p>
+              <button type="button" onClick={() => setDeleteOpen(true)} className="erp-btn-danger">
+                <Trash2 className="h-4 w-4" /> Delete Project
+              </button>
+            </div>
+          )}
         </div>
       )}
 
       <EditProjectDialog project={editOpen ? project : null} onClose={() => setEditOpen(false)} />
+      <ConfirmationDialog
+        open={deleteOpen}
+        onClose={() => setDeleteOpen(false)}
+        onConfirm={() => deleteMutation.mutate()}
+        title="Delete Project"
+        description={`Are you sure you want to delete "${project.name} (${project.projectKey})"? This action cannot be undone.`}
+        confirmLabel="Delete Project"
+        isLoading={deleteMutation.isPending}
+      />
       <QuickCreateTask open={quickTaskOpen} onClose={() => setQuickTaskOpen(false)} defaultProjectId={project.id} />
       <TaskDetailDrawer taskId={selectedTaskId} onClose={() => setSelectedTaskId(null)} onSelectTask={setSelectedTaskId} />
 

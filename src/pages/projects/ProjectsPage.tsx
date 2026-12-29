@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { FolderKanban, LayoutGrid, List, Pencil, Plus } from 'lucide-react';
+import { FolderKanban, LayoutGrid, List, Pencil, Plus, Trash2 } from 'lucide-react';
 import { api, unwrap } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/common/ToastNotification';
@@ -10,6 +10,7 @@ import { SearchInput } from '@/components/common/SearchInput';
 import { FilterDropdown } from '@/components/common/FilterDropdown';
 import { DataTable, type ColumnDef } from '@/components/common/DataTable';
 import { FormDialog } from '@/components/common/FormDialog';
+import { ConfirmationDialog } from '@/components/common/ConfirmationDialog';
 import { EmptyState } from '@/components/common/EmptyState';
 import { LoadingSkeleton } from '@/components/common/LoadingSkeleton';
 import { EmployeeSelector } from '@/components/common/EmployeeSelector';
@@ -40,6 +41,7 @@ export const ProjectsPage: React.FC = () => {
 
   const [view, setView] = useState<'grid' | 'table'>('grid');
   const [editTarget, setEditTarget] = useState<ProjectItem | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<ProjectItem | null>(null);
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
   const [categoryId, setCategoryId] = useState('');
@@ -110,6 +112,18 @@ export const ProjectsPage: React.FC = () => {
     onError: (err) => toast({ title: 'Create failed', description: getApiErrorMessage(err), variant: 'error' }),
   });
 
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => api.delete(`/projects/${id}`),
+    onSuccess: () => {
+      setDeleteTarget(null);
+      void queryClient.invalidateQueries({ queryKey: ['projects'] });
+      void queryClient.invalidateQueries({ queryKey: ['projects-selector'] });
+      void queryClient.invalidateQueries({ queryKey: ['tasks'] });
+      toast({ title: 'Project deleted', variant: 'success' });
+    },
+    onError: (err) => toast({ title: 'Delete failed', description: getApiErrorMessage(err), variant: 'error' }),
+  });
+
   const columns: ColumnDef<ProjectItem>[] = [
     {
       key: 'name',
@@ -139,22 +153,37 @@ export const ProjectsPage: React.FC = () => {
       header: 'Target Date',
       render: (p) => <span className="text-xs text-[#788096]">{formatDate(p.endDate)}</span>,
     },
-    ...(hasPermission('project.update')
+    ...(hasPermission('project.update') || hasPermission('project.delete')
       ? [
           {
             key: 'actions',
             header: 'Actions',
-            className: 'text-right w-20',
+            className: 'text-right w-28',
             render: (p: ProjectItem) => (
-              <button
-                type="button"
-                onClick={() => setEditTarget(p)}
-                className="rounded-lg p-1.5 text-[#788096] hover:bg-[#F1F0FE] hover:text-[#635BDB] transition"
-                title={`Edit ${p.name}`}
-                aria-label={`Edit ${p.name}`}
-              >
-                <Pencil className="h-4 w-4" />
-              </button>
+              <div className="inline-flex items-center gap-1">
+                {hasPermission('project.update') && (
+                  <button
+                    type="button"
+                    onClick={() => setEditTarget(p)}
+                    className="rounded-lg p-1.5 text-[#788096] hover:bg-[#F1F0FE] hover:text-[#635BDB] transition"
+                    title={`Edit ${p.name}`}
+                    aria-label={`Edit ${p.name}`}
+                  >
+                    <Pencil className="h-4 w-4" />
+                  </button>
+                )}
+                {hasPermission('project.delete') && (
+                  <button
+                    type="button"
+                    onClick={() => setDeleteTarget(p)}
+                    className="rounded-lg p-1.5 text-[#788096] hover:bg-red-50 hover:text-[#EF4444] transition"
+                    title={`Delete ${p.name}`}
+                    aria-label={`Delete ${p.name}`}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
             ),
           },
         ]
@@ -379,6 +408,16 @@ export const ProjectsPage: React.FC = () => {
       </FormDialog>
 
       <EditProjectDialog project={editTarget} onClose={() => setEditTarget(null)} />
+
+      <ConfirmationDialog
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={() => deleteTarget && deleteMutation.mutate(deleteTarget.id)}
+        title="Delete Project"
+        description={`Are you sure you want to delete "${deleteTarget?.name} (${deleteTarget?.projectKey})"? This action cannot be undone.`}
+        confirmLabel="Delete Project"
+        isLoading={deleteMutation.isPending}
+      />
     </div>
   );
 };
