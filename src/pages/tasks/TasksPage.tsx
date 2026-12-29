@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { api, unwrap } from '@/lib/api';
@@ -20,6 +20,8 @@ import type { PaginatedResponse } from '@/types/erp';
 import type { TaskItem, TaskStatusItem } from '@/types/level2';
 
 export const TasksPage: React.FC = () => {
+  const { id: routeTaskId } = useParams<{ id?: string }>();
+  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const { hasPermission } = useAuth();
   const { toast } = useToast();
@@ -33,7 +35,14 @@ export const TasksPage: React.FC = () => {
   const [page, setPage] = useState(1);
 
   const [quickCreateOpen, setQuickCreateOpen] = useState(false);
-  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(params.get('taskId'));
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(routeTaskId ?? params.get('taskId'));
+
+  useEffect(() => {
+    const target = routeTaskId ?? params.get('taskId');
+    if (target) {
+      setSelectedTaskId(target);
+    }
+  }, [routeTaskId, params]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [bulkStatusId, setBulkStatusId] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<TaskItem | null>(null);
@@ -318,7 +327,11 @@ export const TasksPage: React.FC = () => {
         taskId={selectedTaskId}
         onClose={() => {
           setSelectedTaskId(null);
-          setParams({});
+          if (routeTaskId) {
+            navigate('/tasks', { replace: true });
+          } else {
+            setParams({});
+          }
         }}
         onSelectTask={setSelectedTaskId}
       />

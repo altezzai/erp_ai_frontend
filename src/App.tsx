@@ -115,6 +115,7 @@ export const App: React.FC = () => (
                 <Route path="boards" element={<ModuleRoute module="boards"><BoardsPage /></ModuleRoute>} />
                 <Route path="boards/:id" element={<ModuleRoute module="boards"><BoardDetailPage /></ModuleRoute>} />
                 <Route path="tasks" element={<ModuleRoute module="tasks"><TasksPage /></ModuleRoute>} />
+                <Route path="tasks/:id" element={<ModuleRoute module="tasks"><TasksPage /></ModuleRoute>} />
                 <Route path="workflows" element={<ModuleRoute module="workflows"><WorkflowsPage /></ModuleRoute>} />
                 <Route path="time-tracking" element={<ModuleRoute module="timeTracking"><TimeTrackingPage /></ModuleRoute>} />
                 <Route path="calendar" element={<ModuleRoute module="calendar"><CalendarTimelinePage /></ModuleRoute>} />

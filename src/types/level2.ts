@@ -215,3 +215,35 @@ export interface TaskItem {
   createdAt: string;
   updatedAt: string;
 }
+
+export interface TaskReminderItem {
+  id: string;
+  taskId: string;
+  reminderType: 'manual' | 'due_today';
+  reminderDate: string;
+  message?: string | null;
+  recipientEmails: string[];
+  recipientCount: number;
+  emailsSentCount: number;
+  emailsFailedCount: number;
+  sentBy?: {
+    id: string;
+    firstName: string;
+    lastName: string;
+    email: string;
+  } | null;
+  createdAt: string;
+}
+
+export interface SendTaskReminderResponse {
+  reminder: TaskReminderItem;
+  emailsSent: number;
+  emailsFailed: number;
+  recipients: Array<{
+    employeeId: string;
+    name: string;
+    email: string;
+    emailSent: boolean;
+    error?: string;
+  }>;
+}

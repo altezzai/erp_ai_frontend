@@ -70,12 +70,11 @@ const NAV_SECTIONS: NavSection[] = [
     ],
   },
   {
-    title: 'Work & Finance',
+    title: 'Work',
     items: [
+      { label: 'Projects', to: '/projects', module: 'projects', icon: <FolderKanban className="h-[18px] w-[18px]" />, permission: 'project.view' },
       { label: 'Tasks', to: '/tasks', module: 'tasks', icon: <CheckSquare className="h-[18px] w-[18px]" />, permission: 'task.view' },
       { label: 'Time & Sheets', to: '/time-tracking', module: 'timeTracking', icon: <Clock className="h-[18px] w-[18px]" /> },
-      { label: 'Finance & Billing', to: '/finance', module: 'finance', icon: <DollarSign className="h-[18px] w-[18px]" />, permission: 'finance.view' },
-      { label: 'Projects', to: '/projects', module: 'projects', icon: <FolderKanban className="h-[18px] w-[18px]" />, permission: 'project.view' },
       { label: 'Boards', to: '/boards', module: 'boards', icon: <Kanban className="h-[18px] w-[18px]" />, permission: 'project.view' },
       { label: 'Workflows', to: '/workflows', module: 'workflows', icon: <GitMerge className="h-[18px] w-[18px]" />, permission: 'project.view' },
       { label: 'Calendar & Timeline', to: '/calendar', module: 'calendar', icon: <Calendar className="h-[18px] w-[18px]" />, permission: 'task.view' },
@@ -93,6 +92,7 @@ const NAV_SECTIONS: NavSection[] = [
   {
     title: 'Company & Admin',
     items: [
+      { label: 'Finance & Billing', to: '/finance', module: 'finance', icon: <DollarSign className="h-[18px] w-[18px]" />, permission: 'finance.view' },
       { label: 'Organization', to: '/organization', module: 'organization', icon: <Building2 className="h-[18px] w-[18px]" />, permission: 'organization:view' },
       { label: 'Roles & Permissions', to: '/roles', module: 'roles', icon: <ShieldCheck className="h-[18px] w-[18px]" />, permission: 'roles:view' },
       { label: 'Settings', to: '/settings', module: 'settings', icon: <Settings className="h-[18px] w-[18px]" /> },
