@@ -75,6 +75,11 @@ export interface Organization {
   workingDays: string[];
   workingHours: { start: string; end: string };
   holidayCalendar: Array<{ date: string; name: string }>;
+  officeGeofenceEnabled?: boolean;
+  officeLatitude?: number | null;
+  officeLongitude?: number | null;
+  officeRadiusMeters?: number;
+  officeLocationLabel?: string | null;
   settings: Record<string, unknown>;
   status: 'active' | 'inactive';
   createdAt: string;

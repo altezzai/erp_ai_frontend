@@ -1,17 +1,24 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, CheckCircle2, Clock, LogIn, LogOut } from 'lucide-react';
+import { AlertTriangle, ArrowRight, CheckCircle2, Clock, LogIn, LogOut, MapPin } from 'lucide-react';
 import { api, unwrap } from '@/lib/api';
+import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/common/ToastNotification';
+import { getCurrentPosition } from '@/lib/geolocation';
 import { formatDateTime, getApiErrorMessage } from '@/lib/utils';
 
 type WorkMode = 'office' | 'wfh' | 'remote';
 
 export const AttendanceQuickCard: React.FC = () => {
+  const { user } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [workMode, setWorkMode] = useState<WorkMode>('office');
+  const [geofenceError, setGeofenceError] = useState<string | null>(null);
+  const [locating, setLocating] = useState(false);
+
+  const geofenceActive = Boolean(user?.organization?.officeGeofenceEnabled);
 
   const myAttQuery = useQuery({
     queryKey: ['attendance', 'my'],
@@ -23,23 +30,50 @@ export const AttendanceQuickCard: React.FC = () => {
           checkOutAt: string | null;
           workedMinutes: number;
           status: string;
+          workMode?: string;
+          checkInDistanceMeters?: number | null;
         } | null;
       }>(await api.get('/attendance/my-records')),
     retry: false,
   });
 
   const checkInMutation = useMutation({
-    mutationFn: () => api.post('/attendance/check-in', { workMode }),
+    mutationFn: async (selectedMode: WorkMode) => {
+      setGeofenceError(null);
+      if (selectedMode === 'office' && geofenceActive) {
+        setLocating(true);
+        try {
+          const coords = await getCurrentPosition();
+          return await api.post('/attendance/check-in', {
+            workMode: selectedMode,
+            latitude: coords.latitude,
+            longitude: coords.longitude,
+            accuracyMeters: coords.accuracyMeters,
+          });
+        } finally {
+          setLocating(false);
+        }
+      }
+      return api.post('/attendance/check-in', { workMode: selectedMode });
+    },
     onSuccess: () => {
+      setGeofenceError(null);
       void queryClient.invalidateQueries({ queryKey: ['attendance'] });
       toast({ title: 'Checked in!', description: 'Your attendance has been marked for today.', variant: 'success' });
     },
-    onError: (err) =>
+    onError: (err) => {
+      const msg = err instanceof Error && !('response' in err)
+        ? err.message
+        : getApiErrorMessage(err, 'Check-in failed');
+      if (workMode === 'office' && geofenceActive) {
+        setGeofenceError(msg);
+      }
       toast({
         title: 'Check-in failed',
-        description: getApiErrorMessage(err),
+        description: msg,
         variant: 'error',
-      }),
+      });
+    },
   });
 
   const checkOutMutation = useMutation({
@@ -68,80 +102,123 @@ export const AttendanceQuickCard: React.FC = () => {
   });
 
   return (
-    <div className="erp-card mb-6 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-gradient-to-r from-[#F1F0FE]/70 via-white to-[#EEF6FE]/50">
-      <div className="flex items-start gap-3.5">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#635BDB]/10 text-[#635BDB]">
-          {isCheckedOut ? <CheckCircle2 className="h-5 w-5 text-[#16A34A]" /> : <Clock className="h-5 w-5" />}
-        </div>
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <p className="text-sm font-bold text-[#20243A]">Today&rsquo;s Attendance</p>
-            <span className="text-xs text-[#788096]">• {todayLabel}</span>
-            {isCheckedIn && !isCheckedOut && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-[#16A34A]">
-                <span className="h-1.5 w-1.5 rounded-full bg-[#16A34A] animate-pulse" /> Working
-              </span>
-            )}
-            {isCheckedOut && (
-              <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-[#20243A]">
-                Completed ({((todayRec?.workedMinutes ?? 0) / 60).toFixed(1)}h)
-              </span>
-            )}
+    <div className="erp-card mb-6 p-5 space-y-3 bg-gradient-to-r from-[#F1F0FE]/70 via-white to-[#EEF6FE]/50">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-start gap-3.5">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#635BDB]/10 text-[#635BDB]">
+            {isCheckedOut ? <CheckCircle2 className="h-5 w-5 text-[#16A34A]" /> : <Clock className="h-5 w-5" />}
           </div>
-          <p className="text-xs text-[#788096]">
-            {myAttQuery.isLoading
-              ? 'Loading your attendance status...'
-              : isCheckedIn
-                ? `Checked in at ${formatDateTime(todayRec!.checkInAt!)}${isCheckedOut ? ` • Checked out at ${formatDateTime(todayRec!.checkOutAt!)}` : ''}`
-                : 'You have not checked in yet today. Mark your attendance to start your day.'}
-          </p>
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-sm font-bold text-[#20243A]">Today&rsquo;s Attendance</p>
+              <span className="text-xs text-[#788096]">• {todayLabel}</span>
+              {isCheckedIn && !isCheckedOut && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-[#16A34A]">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#16A34A] animate-pulse" /> Working
+                </span>
+              )}
+              {isCheckedOut && (
+                <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-[#20243A]">
+                  Completed ({((todayRec?.workedMinutes ?? 0) / 60).toFixed(1)}h)
+                </span>
+              )}
+              {isCheckedIn && todayRec?.checkInDistanceMeters != null && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#F1F0FE] px-2 py-0.5 text-[11px] font-medium text-[#635BDB]">
+                  <MapPin className="h-3 w-3" /> {Math.round(todayRec.checkInDistanceMeters)}m from office
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-[#788096]">
+              {myAttQuery.isLoading
+                ? 'Loading your attendance status...'
+                : isCheckedIn
+                  ? `Checked in at ${formatDateTime(todayRec!.checkInAt!)}${isCheckedOut ? ` • Checked out at ${formatDateTime(todayRec!.checkOutAt!)}` : ''}`
+                  : workMode === 'office' && geofenceActive
+                    ? `Office check-in verifies your location within ${user?.organization?.officeRadiusMeters ?? 200}m of ${user?.organization?.officeLocationLabel || 'the office'}.`
+                    : 'You have not checked in yet today. Mark your attendance to start your day.'}
+            </p>
+          </div>
         </div>
-      </div>
 
-      <div className="flex flex-wrap items-center gap-2.5">
-        {!myAttQuery.isLoading && !isCheckedIn && (
-          <>
-            <select
-              aria-label="Work mode"
-              className="erp-input w-40 py-2 text-xs"
-              value={workMode}
-              onChange={(e) => setWorkMode(e.target.value as WorkMode)}
-            >
-              <option value="office">Office</option>
-              <option value="wfh">Work From Home</option>
-              <option value="remote">Remote</option>
-            </select>
+        <div className="flex flex-wrap items-center gap-2.5">
+          {!myAttQuery.isLoading && !isCheckedIn && (
+            <>
+              <select
+                aria-label="Work mode"
+                className="erp-input w-40 py-2 text-xs"
+                value={workMode}
+                onChange={(e) => {
+                  setWorkMode(e.target.value as WorkMode);
+                  setGeofenceError(null);
+                }}
+              >
+                <option value="office">Office</option>
+                <option value="wfh">Work From Home</option>
+                <option value="remote">Remote</option>
+              </select>
+              <button
+                type="button"
+                onClick={() => checkInMutation.mutate(workMode)}
+                disabled={checkInMutation.isPending || locating}
+                className="erp-btn-primary"
+              >
+                <LogIn className="h-4 w-4" />
+                {locating ? 'Locating...' : checkInMutation.isPending ? 'Checking in...' : 'Check In'}
+              </button>
+            </>
+          )}
+
+          {!myAttQuery.isLoading && isCheckedIn && !isCheckedOut && (
             <button
               type="button"
-              onClick={() => checkInMutation.mutate()}
-              disabled={checkInMutation.isPending}
-              className="erp-btn-primary"
+              onClick={() => checkOutMutation.mutate()}
+              disabled={checkOutMutation.isPending}
+              className="erp-btn-danger"
             >
-              <LogIn className="h-4 w-4" />
-              {checkInMutation.isPending ? 'Checking in...' : 'Check In'}
+              <LogOut className="h-4 w-4" />
+              {checkOutMutation.isPending ? 'Checking out...' : 'Check Out'}
             </button>
-          </>
-        )}
+          )}
 
-        {!myAttQuery.isLoading && isCheckedIn && !isCheckedOut && (
-          <button
-            type="button"
-            onClick={() => checkOutMutation.mutate()}
-            disabled={checkOutMutation.isPending}
-            className="erp-btn-danger"
+          <Link
+            to="/attendance"
+            className="inline-flex items-center gap-1 rounded-lg px-2.5 py-2 text-xs font-medium text-[#635BDB] hover:bg-[#F1F0FE] transition"
           >
-            <LogOut className="h-4 w-4" />
-            {checkOutMutation.isPending ? 'Checking out...' : 'Check Out'}
-          </button>
-        )}
-
-        <Link
-          to="/attendance"
-          className="inline-flex items-center gap-1 rounded-lg px-2.5 py-2 text-xs font-medium text-[#635BDB] hover:bg-[#F1F0FE] transition"
-        >
-          History &amp; Leave <ArrowRight className="h-3.5 w-3.5" />
-        </Link>
+            History &amp; Leave <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
       </div>
+
+      {geofenceError && !isCheckedIn && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+          <div className="flex items-start gap-2">
+            <AlertTriangle className="h-4 w-4 text-[#F59E0B] shrink-0 mt-0.5" />
+            <span>{geofenceError}</span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setWorkMode('wfh');
+                setGeofenceError(null);
+              }}
+              className="erp-btn-secondary py-1 px-2.5 text-xs bg-white"
+            >
+              Switch to WFH
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setWorkMode('remote');
+                setGeofenceError(null);
+              }}
+              className="erp-btn-secondary py-1 px-2.5 text-xs bg-white"
+            >
+              Switch to Remote
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

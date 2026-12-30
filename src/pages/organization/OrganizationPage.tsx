@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Building2, Calendar, Clock, Plus, Save, Trash2 } from 'lucide-react';
+import { Building2, Calendar, Clock, Crosshair, ExternalLink, MapPin, Plus, Save, Trash2 } from 'lucide-react';
 import { api, unwrap } from '@/lib/api';
+import { getCurrentPosition } from '@/lib/geolocation';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/common/ToastNotification';
 import { PageHeader } from '@/components/common/PageHeader';
@@ -27,6 +28,7 @@ export const OrganizationPage: React.FC = () => {
   const [form, setForm] = useState<Partial<Organization>>({});
   const [newHolidayDate, setNewHolidayDate] = useState('');
   const [newHolidayName, setNewHolidayName] = useState('');
+  const [locatingOffice, setLocatingOffice] = useState(false);
 
   useEffect(() => {
     if (org) {
@@ -79,8 +81,41 @@ export const OrganizationPage: React.FC = () => {
     setForm({ ...form, holidayCalendar: next });
   };
 
+  const handleUseCurrentLocation = async () => {
+    setLocatingOffice(true);
+    try {
+      const coords = await getCurrentPosition();
+      setForm((prev) => ({
+        ...prev,
+        officeLatitude: coords.latitude,
+        officeLongitude: coords.longitude,
+      }));
+      toast({
+        title: 'Office coordinates captured',
+        description: `${coords.latitude}, ${coords.longitude} (±${coords.accuracyMeters}m accuracy)`,
+        variant: 'success',
+      });
+    } catch (err) {
+      toast({
+        title: 'Could not get location',
+        description: err instanceof Error ? err.message : 'Location unavailable',
+        variant: 'error',
+      });
+    } finally {
+      setLocatingOffice(false);
+    }
+  };
+
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
+    const lat = form.officeLatitude !== undefined && form.officeLatitude !== null && String(form.officeLatitude) !== ''
+      ? Number(form.officeLatitude)
+      : null;
+    const lng = form.officeLongitude !== undefined && form.officeLongitude !== null && String(form.officeLongitude) !== ''
+      ? Number(form.officeLongitude)
+      : null;
+    const radius = Number(form.officeRadiusMeters ?? 200);
+
     updateMutation.mutate({
       name: form.name,
       email: form.email ?? undefined,
@@ -97,6 +132,11 @@ export const OrganizationPage: React.FC = () => {
       workingDays: form.workingDays,
       workingHours: form.workingHours,
       holidayCalendar: form.holidayCalendar,
+      officeGeofenceEnabled: Boolean(form.officeGeofenceEnabled),
+      officeLatitude: lat,
+      officeLongitude: lng,
+      officeRadiusMeters: Number.isFinite(radius) ? Math.min(5000, Math.max(50, radius)) : 200,
+      officeLocationLabel: form.officeLocationLabel?.trim() || null,
       status: form.status,
     });
   };
@@ -386,6 +426,142 @@ export const OrganizationPage: React.FC = () => {
             ))}
             {(form.holidayCalendar ?? []).length === 0 && (
               <p className="text-xs text-[#788096]">No holidays configured yet.</p>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Office Geofencing (Work From Office) */}
+      <div className="erp-card p-6 space-y-5">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="space-y-1">
+            <h2 className="text-sm font-semibold text-[#20243A] flex items-center gap-2">
+              <MapPin className="h-4 w-4 text-[#635BDB]" /> Office Geofencing (Work From Office)
+            </h2>
+            <p className="text-xs text-[#788096]">
+              When enabled, employees selecting <strong>Office</strong> check-in must be within the allowed radius of your office location. WFH and Remote check-ins are never restricted.
+            </p>
+          </div>
+          <label className="inline-flex items-center gap-2.5 cursor-pointer select-none rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-[#20243A]">
+            <input
+              type="checkbox"
+              disabled={!canEdit}
+              checked={Boolean(form.officeGeofenceEnabled)}
+              onChange={(e) => setForm({ ...form, officeGeofenceEnabled: e.target.checked })}
+              className="h-4 w-4 rounded border-slate-300 text-[#635BDB]"
+            />
+            {form.officeGeofenceEnabled ? 'Geofence Enabled' : 'Geofence Disabled'}
+          </label>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+          <div className="md:col-span-2">
+            <label className="erp-label">Office Location Label</label>
+            <input
+              type="text"
+              disabled={!canEdit}
+              className="erp-input"
+              placeholder="e.g. Altezzai HQ, Kochi"
+              value={form.officeLocationLabel ?? ''}
+              onChange={(e) => setForm({ ...form, officeLocationLabel: e.target.value })}
+            />
+          </div>
+          <div>
+            <label className="erp-label">Latitude (-90 to 90)</label>
+            <input
+              type="number"
+              step="any"
+              min={-90}
+              max={90}
+              disabled={!canEdit}
+              className="erp-input font-mono text-xs"
+              placeholder="e.g. 9.931233"
+              value={form.officeLatitude ?? ''}
+              onChange={(e) =>
+                setForm({
+                  ...form,
+                  officeLatitude: e.target.value === '' ? null : Number(e.target.value),
+                })
+              }
+            />
+          </div>
+          <div>
+            <label className="erp-label">Longitude (-180 to 180)</label>
+            <input
+              type="number"
+              step="any"
+              min={-180}
+              max={180}
+              disabled={!canEdit}
+              className="erp-input font-mono text-xs"
+              placeholder="e.g. 76.267304"
+              value={form.officeLongitude ?? ''}
+              onChange={(e) =>
+                setForm({
+                  ...form,
+                  officeLongitude: e.target.value === '' ? null : Number(e.target.value),
+                })
+              }
+            />
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-end justify-between gap-4 border-t border-slate-100 pt-4">
+          <div className="flex flex-wrap items-end gap-3">
+            <div>
+              <label className="erp-label">Allowed Radius (meters)</label>
+              <input
+                type="number"
+                min={50}
+                max={5000}
+                step={10}
+                disabled={!canEdit}
+                className="erp-input w-36"
+                value={form.officeRadiusMeters ?? 200}
+                onChange={(e) => setForm({ ...form, officeRadiusMeters: Number(e.target.value) })}
+              />
+            </div>
+            {canEdit && (
+              <div className="flex items-center gap-1.5 pb-0.5">
+                {[100, 200, 300, 500].map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => setForm({ ...form, officeRadiusMeters: r })}
+                    className={`rounded-lg px-2.5 py-1.5 text-xs font-medium border transition ${
+                      (form.officeRadiusMeters ?? 200) === r
+                        ? 'bg-[#F1F0FE] border-[#635BDB] text-[#635BDB]'
+                        : 'bg-white border-slate-200 text-[#788096] hover:text-[#20243A]'
+                    }`}
+                  >
+                    {r}m
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {form.officeLatitude != null && form.officeLongitude != null && (
+              <a
+                href={`https://www.google.com/maps?q=${form.officeLatitude},${form.officeLongitude}`}
+                target="_blank"
+                rel="noreferrer"
+                className="erp-btn-secondary text-xs"
+              >
+                <ExternalLink className="h-3.5 w-3.5" /> View Pin on Map
+              </a>
+            )}
+            {canEdit && (
+              <button
+                type="button"
+                disabled={locatingOffice}
+                onClick={handleUseCurrentLocation}
+                className="erp-btn-secondary text-xs"
+              >
+                <Crosshair className="h-3.5 w-3.5 text-[#635BDB]" />
+                {locatingOffice ? 'Getting location...' : 'Use Current Location'}
+              </button>
             )}
           </div>
         </div>
