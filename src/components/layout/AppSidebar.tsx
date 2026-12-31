@@ -44,6 +44,7 @@ interface NavItem {
   module: ModuleKey;
   permission?: string;
   anyPermissions?: string[];
+  requiresEmployee?: boolean;
 }
 
 interface NavSection {
@@ -56,7 +57,7 @@ const NAV_SECTIONS: NavSection[] = [
     title: 'Overview',
     items: [
       { label: 'Dashboard', to: '/dashboard', module: 'dashboard', icon: <LayoutDashboard className="h-[18px] w-[18px]" />, permission: 'dashboard:view' },
-      { label: 'My Work', to: '/my-work', module: 'myWork', icon: <Briefcase className="h-[18px] w-[18px]" /> },
+      { label: 'My Work', to: '/my-work', module: 'myWork', icon: <Briefcase className="h-[18px] w-[18px]" />, requiresEmployee: true },
     ],
   },
   {
@@ -116,11 +117,13 @@ export const AppSidebar: React.FC<{
   onHideDesktop: () => void;
 }> = ({ mobileOpen, desktopOpen, onClose, onHideDesktop }) => {
   const { user, hasPermission } = useAuth();
+  const hasEmployeeProfile = Boolean(user?.employee?.id);
   const visibleSections = NAV_SECTIONS.map((section) => ({
     ...section,
     items: section.items.filter(
       (item) =>
         isModuleEnabled(item.module) &&
+        (!item.requiresEmployee || hasEmployeeProfile) &&
         (!item.permission || hasPermission(item.permission)) &&
         (!item.anyPermissions || item.anyPermissions.some((p) => hasPermission(p))),
     ),
@@ -159,10 +162,13 @@ export const AppSidebar: React.FC<{
         </button>
       </div>
 
-      <nav className="flex-1 space-y-5 px-3 py-4 overflow-y-auto overscroll-contain">
-        {visibleSections.map((section) => (
-          <div key={section.title} className="space-y-1">
-            <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-[#788096]">
+      <nav className="flex-1 px-3 py-4 overflow-y-auto overscroll-contain space-y-4">
+        {visibleSections.map((section, idx) => (
+          <div
+            key={section.title}
+            className={cn('space-y-0.5', idx > 0 && 'border-t border-slate-100 pt-3.5')}
+          >
+            <p className="px-3 pb-1.5 text-[10px] font-bold uppercase tracking-widest text-slate-400">
               {section.title}
             </p>
             {section.items.map((item) => (
@@ -172,15 +178,24 @@ export const AppSidebar: React.FC<{
                 onClick={onClose}
                 className={({ isActive }) =>
                   cn(
-                    'flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-all',
+                    'relative flex items-center gap-3 rounded-xl px-3 py-2 text-[13.5px] font-medium transition-all',
                     isActive
-                      ? 'bg-[#F1F0FE] text-[#635BDB] shadow-xs'
-                      : 'text-[#788096] hover:bg-slate-50 hover:text-[#20243A]',
+                      ? 'bg-[#F1F0FE] text-[#635BDB] font-semibold'
+                      : 'text-[#647087] hover:bg-slate-50 hover:text-[#20243A]',
                   )
                 }
               >
-                {item.icon}
-                <span>{item.label}</span>
+                {({ isActive }) => (
+                  <>
+                    {isActive && (
+                      <span className="absolute left-0 top-1/2 -translate-y-1/2 h-5 w-1 rounded-r-full bg-[#635BDB]" />
+                    )}
+                    <span className={cn('shrink-0', isActive ? 'text-[#635BDB]' : 'text-slate-400')}>
+                      {item.icon}
+                    </span>
+                    <span className="truncate">{item.label}</span>
+                  </>
+                )}
               </NavLink>
             ))}
           </div>

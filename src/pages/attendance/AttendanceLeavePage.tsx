@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, CalendarOff, Check, Clock, LogIn, LogOut, MapPin, Pencil, Plus, RotateCcw, Save, UserCheck, Users, X } from 'lucide-react';
 import { api, unwrap } from '@/lib/api';
@@ -46,6 +47,7 @@ interface TeamAttendanceRecord {
 }
 
 export const AttendanceLeavePage: React.FC = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
   const { user, hasPermission, hasRole } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -63,7 +65,31 @@ export const AttendanceLeavePage: React.FC = () => {
     : canViewTeamAttendance
       ? 'team'
       : 'leave';
-  const [tab, setTab] = useState<'attendance' | 'team' | 'targets' | 'leave' | 'policy'>(defaultTab);
+
+  const resolveTabFromParam = (
+    raw: string | null,
+  ): 'attendance' | 'team' | 'targets' | 'leave' | 'policy' | null => {
+    if (raw === 'attendance' && showPersonalAttendance) return 'attendance';
+    if (raw === 'team' && canViewTeamAttendance) return 'team';
+    if (raw === 'targets' && canViewTeamAttendance) return 'targets';
+    if (raw === 'leave') return 'leave';
+    if (raw === 'policy' && canManageLeave) return 'policy';
+    return null;
+  };
+
+  const [tab, setTab] = useState<'attendance' | 'team' | 'targets' | 'leave' | 'policy'>(
+    () => resolveTabFromParam(searchParams.get('tab')) ?? defaultTab,
+  );
+
+  useEffect(() => {
+    const fromParam = resolveTabFromParam(searchParams.get('tab'));
+    if (fromParam) setTab(fromParam);
+  }, [searchParams, showPersonalAttendance, canViewTeamAttendance, canManageLeave]);
+
+  const selectTab = (next: 'attendance' | 'team' | 'targets' | 'leave' | 'policy') => {
+    setTab(next);
+    setSearchParams({ tab: next }, { replace: true });
+  };
   const [workMode, setWorkMode] = useState<'office' | 'wfh' | 'remote'>('office');
   const [checkInNote, setCheckInNote] = useState('');
   const [geofenceError, setGeofenceError] = useState<string | null>(null);
@@ -663,7 +689,7 @@ export const AttendanceLeavePage: React.FC = () => {
         {showPersonalAttendance && (
           <button
             type="button"
-            onClick={() => setTab('attendance')}
+            onClick={() => selectTab('attendance')}
             className={`rounded-xl px-4 py-2 text-sm font-medium ${tab === 'attendance' ? 'bg-[#635BDB] text-white' : 'bg-white text-[#788096] border border-slate-200 hover:text-[#20243A]'}`}
           >
             My Attendance History
@@ -672,7 +698,7 @@ export const AttendanceLeavePage: React.FC = () => {
         {canViewTeamAttendance && (
           <button
             type="button"
-            onClick={() => setTab('team')}
+            onClick={() => selectTab('team')}
             className={`rounded-xl px-4 py-2 text-sm font-medium ${tab === 'team' ? 'bg-[#635BDB] text-white' : 'bg-white text-[#788096] border border-slate-200 hover:text-[#20243A]'}`}
           >
             Team Attendance Logs
@@ -681,7 +707,7 @@ export const AttendanceLeavePage: React.FC = () => {
         {canViewTeamAttendance && (
           <button
             type="button"
-            onClick={() => setTab('targets')}
+            onClick={() => selectTab('targets')}
             className={`rounded-xl px-4 py-2 text-sm font-medium ${tab === 'targets' ? 'bg-[#635BDB] text-white' : 'bg-white text-[#788096] border border-slate-200 hover:text-[#20243A]'}`}
           >
             Weekly Targets
@@ -689,7 +715,7 @@ export const AttendanceLeavePage: React.FC = () => {
         )}
         <button
           type="button"
-          onClick={() => setTab('leave')}
+          onClick={() => selectTab('leave')}
           className={`rounded-xl px-4 py-2 text-sm font-medium ${tab === 'leave' ? 'bg-[#635BDB] text-white' : 'bg-white text-[#788096] border border-slate-200 hover:text-[#20243A]'}`}
         >
           {showPersonalAttendance ? 'Leave Balances & Requests' : 'Leave Requests'}
@@ -697,7 +723,7 @@ export const AttendanceLeavePage: React.FC = () => {
         {canManageLeave && (
           <button
             type="button"
-            onClick={() => setTab('policy')}
+            onClick={() => selectTab('policy')}
             className={`rounded-xl px-4 py-2 text-sm font-medium ${tab === 'policy' ? 'bg-[#635BDB] text-white' : 'bg-white text-[#788096] border border-slate-200 hover:text-[#20243A]'}`}
           >
             Leave Policy &amp; Quotas

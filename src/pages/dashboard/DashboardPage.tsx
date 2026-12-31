@@ -29,10 +29,17 @@ type DashboardTab = 'admin' | 'hr' | 'employee';
 
 export const DashboardPage: React.FC = () => {
   const { user, hasRole, hasPermission } = useAuth();
-  const isAdmin = user?.isSuperAdmin || hasRole('org_admin');
+  const isAdmin = Boolean(user?.isSuperAdmin || hasRole('org_admin'));
   const isHr = hasRole('hr_admin');
+  const hasEmployeeProfile = Boolean(user?.employee?.id);
 
-  const defaultTab: DashboardTab = isAdmin ? 'admin' : isHr ? 'hr' : 'employee';
+  const availableTabs: Array<{ key: DashboardTab; label: string }> = [
+    ...(isAdmin ? [{ key: 'admin' as const, label: 'Org Admin' }] : []),
+    ...(!isAdmin && isHr ? [{ key: 'hr' as const, label: 'HR View' }] : []),
+    ...(hasEmployeeProfile || (!isAdmin && !isHr) ? [{ key: 'employee' as const, label: 'My Workspace' }] : []),
+  ];
+
+  const defaultTab: DashboardTab = availableTabs[0]?.key ?? 'employee';
   const [activeTab, setActiveTab] = useState<DashboardTab>(defaultTab);
 
   const adminQuery = useQuery({
@@ -88,37 +95,20 @@ export const DashboardPage: React.FC = () => {
         title={`Good day, ${user?.firstName ?? 'there'}`}
         description={`${user?.organization?.name || 'Organization'} workspace overview`}
         actions={
-          (isAdmin || isHr) ? (
+          availableTabs.length > 1 ? (
             <div className="inline-flex rounded-xl bg-white p-1 border border-slate-200 shadow-xs">
-              {isAdmin && (
+              {availableTabs.map((t) => (
                 <button
+                  key={t.key}
                   type="button"
-                  onClick={() => setActiveTab('admin')}
+                  onClick={() => setActiveTab(t.key)}
                   className={`rounded-lg px-3 py-1.5 text-xs font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#635BDB]/40 ${
-                    activeTab === 'admin' ? 'bg-[#635BDB] text-white' : 'text-[#788096] hover:text-[#20243A]'
+                    activeTab === t.key ? 'bg-[#635BDB] text-white' : 'text-[#788096] hover:text-[#20243A]'
                   }`}
                 >
-                  Org Admin
+                  {t.label}
                 </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setActiveTab('hr')}
-                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#635BDB]/40 ${
-                  activeTab === 'hr' ? 'bg-[#635BDB] text-white' : 'text-[#788096] hover:text-[#20243A]'
-                }`}
-              >
-                HR View
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab('employee')}
-                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#635BDB]/40 ${
-                  activeTab === 'employee' ? 'bg-[#635BDB] text-white' : 'text-[#788096] hover:text-[#20243A]'
-                }`}
-              >
-                My Workspace
-              </button>
+              ))}
             </div>
           ) : undefined
         }
