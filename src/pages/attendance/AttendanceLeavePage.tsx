@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, CalendarOff, Check, Clock, LogIn, LogOut, MapPin, Plus, RotateCcw, UserCheck, Users, X } from 'lucide-react';
+import { AlertTriangle, CalendarOff, Check, Clock, LogIn, LogOut, MapPin, Pencil, Plus, RotateCcw, Save, UserCheck, Users, X } from 'lucide-react';
 import { api, unwrap } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/common/ToastNotification';
@@ -15,6 +15,8 @@ import { EmployeeSelector } from '@/components/common/EmployeeSelector';
 import { DepartmentSelector } from '@/components/common/DepartmentSelector';
 import { FilterDropdown } from '@/components/common/FilterDropdown';
 import { LeavePolicyPanel, type LeaveTypePolicy } from '@/components/attendance/LeavePolicyPanel';
+import { MyWeeklyTargetCard } from '@/components/attendance/MyWeeklyTargetCard';
+import { WeeklyTargetsPanel } from '@/components/attendance/WeeklyTargetsPanel';
 import { formatDate, formatDateTime, getApiErrorMessage } from '@/lib/utils';
 import type { PaginatedResponse } from '@/types/erp';
 
@@ -43,18 +45,29 @@ interface TeamAttendanceRecord {
 }
 
 export const AttendanceLeavePage: React.FC = () => {
-  const { user, hasPermission } = useAuth();
+  const { user, hasPermission, hasRole } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
+  const isAdmin = Boolean(user?.isSuperAdmin || hasRole('org_admin'));
+  const showPersonalAttendance = !isAdmin && Boolean(user?.employee?.id);
   const geofenceActive = Boolean(user?.organization?.officeGeofenceEnabled);
   const canViewTeamAttendance = hasPermission('attendance.view');
+  const canManageAttendance = hasPermission('attendance.manage');
   const canManageLeave = hasPermission('leave.approve');
-  const [tab, setTab] = useState<'attendance' | 'team' | 'leave' | 'policy'>('attendance');
+  const defaultTab: 'attendance' | 'team' | 'targets' | 'leave' | 'policy' = showPersonalAttendance
+    ? 'attendance'
+    : canViewTeamAttendance
+      ? 'team'
+      : 'leave';
+  const [tab, setTab] = useState<'attendance' | 'team' | 'targets' | 'leave' | 'policy'>(defaultTab);
   const [workMode, setWorkMode] = useState<'office' | 'wfh' | 'remote'>('office');
+  const [checkInNote, setCheckInNote] = useState('');
   const [geofenceError, setGeofenceError] = useState<string | null>(null);
   const [locating, setLocating] = useState(false);
   const [leaveOpen, setLeaveOpen] = useState(false);
+
+  const needsRemoteNote = workMode === 'wfh' || workMode === 'remote';
 
   // Team attendance filters
   const [teamEmployeeId, setTeamEmployeeId] = useState('');
@@ -68,6 +81,17 @@ export const AttendanceLeavePage: React.FC = () => {
   // Leave request status filter
   const [leaveStatusFilter, setLeaveStatusFilter] = useState('');
 
+  // HR/Admin attendance edit & manual mark modal
+  const [attModalOpen, setAttModalOpen] = useState(false);
+  const [editingAttRecord, setEditingAttRecord] = useState<TeamAttendanceRecord | null>(null);
+  const [attEmployeeId, setAttEmployeeId] = useState('');
+  const [attDate, setAttDate] = useState(new Date().toISOString().slice(0, 10));
+  const [attCheckInTime, setAttCheckInTime] = useState('');
+  const [attCheckOutTime, setAttCheckOutTime] = useState('');
+  const [attStatus, setAttStatus] = useState<'present' | 'late' | 'half_day' | 'absent' | 'on_leave' | 'wfh'>('present');
+  const [attWorkMode, setAttWorkMode] = useState<'office' | 'wfh' | 'remote'>('office');
+  const [attNotes, setAttNotes] = useState('');
+
   const [leaveTypeId, setLeaveTypeId] = useState('');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
@@ -76,6 +100,7 @@ export const AttendanceLeavePage: React.FC = () => {
 
   const myAttQuery = useQuery({
     queryKey: ['attendance', 'my'],
+    enabled: showPersonalAttendance,
     queryFn: async () =>
       unwrap<{
         today: {
@@ -95,6 +120,7 @@ export const AttendanceLeavePage: React.FC = () => {
           workedMinutes: number;
           status: string;
           workMode: string;
+          notes?: string | null;
           checkInDistanceMeters?: number | null;
         }>;
       }>(await api.get('/attendance/my-records')),
@@ -140,7 +166,7 @@ export const AttendanceLeavePage: React.FC = () => {
 
   const balancesQuery = useQuery({
     queryKey: ['leave-balances'],
-    enabled: tab === 'leave',
+    enabled: tab === 'leave' && showPersonalAttendance,
     queryFn: async () =>
       unwrap<Array<{ id: string; allocatedDays: number; usedDays: number; remainingDays: number; leaveType: { name: string; color: string } }>>(
         await api.get('/leave-balances'),
@@ -168,7 +194,7 @@ export const AttendanceLeavePage: React.FC = () => {
   const checkInMutation = useMutation({
     mutationFn: async (selectedMode: 'office' | 'wfh' | 'remote') => {
       setGeofenceError(null);
-      if (selectedMode === 'office' && geofenceActive) {
+      const sendWithGps = async () => {
         setLocating(true);
         try {
           const coords = await getCurrentPosition();
@@ -181,11 +207,28 @@ export const AttendanceLeavePage: React.FC = () => {
         } finally {
           setLocating(false);
         }
+      };
+
+      if (selectedMode === 'office' && geofenceActive) {
+        return sendWithGps();
       }
-      return api.post('/attendance/check-in', { workMode: selectedMode });
+
+      try {
+        return await api.post('/attendance/check-in', {
+          workMode: selectedMode,
+          notes: checkInNote.trim() || undefined,
+        });
+      } catch (err) {
+        const msg = getApiErrorMessage(err, '').toLowerCase();
+        if (selectedMode === 'office' && msg.includes('location')) {
+          return sendWithGps();
+        }
+        throw err;
+      }
     },
     onSuccess: () => {
       setGeofenceError(null);
+      setCheckInNote('');
       void queryClient.invalidateQueries({ queryKey: ['attendance'] });
       toast({ title: 'Checked in!', variant: 'success' });
     },
@@ -193,7 +236,7 @@ export const AttendanceLeavePage: React.FC = () => {
       const msg = err instanceof Error && !('response' in err)
         ? err.message
         : getApiErrorMessage(err, 'Check-in failed');
-      if (workMode === 'office' && geofenceActive) {
+      if (workMode === 'office' && (geofenceActive || msg.toLowerCase().includes('location') || msg.toLowerCase().includes('away from the office'))) {
         setGeofenceError(msg);
       }
       toast({ title: 'Check-in failed', description: msg, variant: 'error' });
@@ -229,6 +272,82 @@ export const AttendanceLeavePage: React.FC = () => {
       void queryClient.invalidateQueries({ queryKey: ['leave-balances'] });
       toast({ title: 'Leave request updated', variant: 'success' });
     },
+  });
+
+  const isoToLocalTime = (iso?: string | null): string => {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  };
+
+  const combineDateAndTime = (dateStr: string, timeStr: string): string | null => {
+    if (!dateStr || !timeStr) return null;
+    const d = new Date(`${dateStr}T${timeStr}:00`);
+    return Number.isNaN(d.getTime()) ? null : d.toISOString();
+  };
+
+  const openMarkAttendance = () => {
+    setEditingAttRecord(null);
+    setAttEmployeeId(teamEmployeeId || '');
+    setAttDate(new Date().toISOString().slice(0, 10));
+    setAttCheckInTime('09:00');
+    setAttCheckOutTime('18:00');
+    setAttStatus('present');
+    setAttWorkMode('office');
+    setAttNotes('');
+    setAttModalOpen(true);
+  };
+
+  const openEditAttendance = (rec: TeamAttendanceRecord) => {
+    setEditingAttRecord(rec);
+    setAttEmployeeId(rec.employee?.id || '');
+    setAttDate(rec.attendanceDate.slice(0, 10));
+    setAttCheckInTime(isoToLocalTime(rec.checkInAt));
+    setAttCheckOutTime(isoToLocalTime(rec.checkOutAt));
+    setAttStatus((rec.status as typeof attStatus) || 'present');
+    setAttWorkMode((rec.workMode as typeof attWorkMode) || 'office');
+    setAttNotes(rec.notes || '');
+    setAttModalOpen(true);
+  };
+
+  const saveAttendanceMutation = useMutation({
+    mutationFn: async () => {
+      const checkInAt = combineDateAndTime(attDate, attCheckInTime);
+      const checkOutAt = combineDateAndTime(attDate, attCheckOutTime);
+      if (editingAttRecord) {
+        return api.patch(`/attendance/records/${editingAttRecord.id}`, {
+          checkInAt,
+          checkOutAt,
+          status: attStatus,
+          workMode: attWorkMode,
+          notes: attNotes.trim() || null,
+        });
+      }
+      return api.post('/attendance/records', {
+        employeeId: attEmployeeId,
+        attendanceDate: attDate,
+        checkInAt,
+        checkOutAt,
+        status: attStatus,
+        workMode: attWorkMode,
+        notes: attNotes.trim() || undefined,
+      });
+    },
+    onSuccess: () => {
+      setAttModalOpen(false);
+      void queryClient.invalidateQueries({ queryKey: ['attendance'] });
+      toast({
+        title: editingAttRecord ? 'Attendance record updated' : 'Attendance saved',
+        variant: 'success',
+      });
+    },
+    onError: (err) =>
+      toast({
+        title: 'Could not save attendance',
+        description: getApiErrorMessage(err),
+        variant: 'error',
+      }),
   });
 
   const todayRec = myAttQuery.data?.today;
@@ -303,9 +422,19 @@ export const AttendanceLeavePage: React.FC = () => {
       header: 'Check Out',
       render: (r) =>
         r.checkOutAt ? (
-          <span className="text-xs text-[#20243A]">
-            {new Date(r.checkOutAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-          </span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-xs text-[#20243A]">
+              {new Date(r.checkOutAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+            </span>
+            {r.notes?.includes('Auto checked-out at shift end') && (
+              <span
+                className="inline-flex items-center rounded-full bg-amber-50 border border-amber-200/80 px-2 py-0.5 text-[10px] font-semibold text-amber-700"
+                title={r.notes}
+              >
+                Auto Check-out
+              </span>
+            )}
+          </div>
         ) : r.checkInAt ? (
           <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-[#16A34A]">
             <span className="h-1.5 w-1.5 rounded-full bg-[#16A34A] animate-pulse" /> Working
@@ -321,38 +450,76 @@ export const AttendanceLeavePage: React.FC = () => {
     },
     {
       key: 'workMode',
-      header: 'Mode',
-      render: (r) => (
-        <div className="space-y-0.5">
-          <span className="text-xs uppercase text-[#788096]">{r.workMode}</span>
-          {r.checkInDistanceMeters != null && (
-            <p className="inline-flex items-center gap-0.5 text-[11px] font-medium text-[#635BDB]">
-              <MapPin className="h-3 w-3" /> {Math.round(r.checkInDistanceMeters)}m from office
-            </p>
-          )}
-        </div>
-      ),
+      header: 'Mode & Notes',
+      render: (r) => {
+        const cleanNote = r.notes
+          ?.replace(/Auto checked-out at shift end/gi, '')
+          .replace(/^[\s|•-]+|[\s|•-]+$/g, '')
+          .trim();
+        return (
+          <div className="space-y-0.5 max-w-[200px]">
+            <span className="text-xs uppercase font-medium text-[#788096]">{r.workMode}</span>
+            {r.checkInDistanceMeters != null && (
+              <p className="inline-flex items-center gap-0.5 text-[11px] font-medium text-[#635BDB]">
+                <MapPin className="h-3 w-3" /> {Math.round(r.checkInDistanceMeters)}m from office
+              </p>
+            )}
+            {cleanNote && (
+              <p className="text-[11px] text-[#788096] truncate" title={cleanNote}>
+                {cleanNote}
+              </p>
+            )}
+          </div>
+        );
+      },
     },
     {
       key: 'status',
       header: 'Status',
       render: (r) => <StatusBadge status={r.status} />,
     },
+    ...(canManageAttendance
+      ? [
+          {
+            key: 'actions',
+            header: 'Actions',
+            className: 'text-right w-20',
+            render: (r: TeamAttendanceRecord) => (
+              <button
+                type="button"
+                onClick={() => openEditAttendance(r)}
+                className="rounded-lg p-1.5 text-[#788096] hover:bg-[#F1F0FE] hover:text-[#635BDB] transition"
+                title="Edit attendance record"
+                aria-label="Edit attendance record"
+              >
+                <Pencil className="h-4 w-4" />
+              </button>
+            ),
+          },
+        ]
+      : []),
   ];
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Attendance & Leave Management"
-        description="Daily check-in/check-out, team availability, leave balances, and manager approvals."
+        description={
+          showPersonalAttendance
+            ? 'Daily check-in/check-out, team availability, leave balances, and manager approvals.'
+            : 'Monitor employee attendance logs, review leave requests, and configure organization leave policies.'
+        }
         actions={
-          <button type="button" onClick={() => setLeaveOpen(true)} className="erp-btn-primary">
-            <Plus className="h-4 w-4" /> Apply Leave
-          </button>
+          showPersonalAttendance ? (
+            <button type="button" onClick={() => setLeaveOpen(true)} className="erp-btn-primary">
+              <Plus className="h-4 w-4" /> Apply Leave
+            </button>
+          ) : undefined
         }
       />
 
-      {/* Check-in / Check-out Hero Bar */}
+      {/* Check-in / Check-out Hero Bar (employees only) */}
+      {showPersonalAttendance && (
       <div className="erp-card p-5 space-y-3 bg-gradient-to-r from-[#F1F0FE]/60 to-white">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-1">
@@ -371,6 +538,9 @@ export const AttendanceLeavePage: React.FC = () => {
                   ? `Office check-in verifies your location within ${user?.organization?.officeRadiusMeters ?? 200}m of ${user?.organization?.officeLocationLabel || 'the office'}.`
                   : 'You have not checked in yet today.'}
             </p>
+            <p className="text-[11px] text-[#788096]">
+              Forgot to check out? Open shifts are automatically checked out at shift end (11:55 PM IST).
+            </p>
           </div>
           <div className="flex flex-wrap items-center gap-2.5">
             {!todayRec?.checkInAt && (
@@ -387,11 +557,22 @@ export const AttendanceLeavePage: React.FC = () => {
                   <option value="wfh">Work From Home</option>
                   <option value="remote">Remote</option>
                 </select>
+                {needsRemoteNote && (
+                  <input
+                    type="text"
+                    aria-label="Reason for WFH or Remote"
+                    className="erp-input w-52 py-2 text-xs"
+                    placeholder={workMode === 'wfh' ? 'WFH reason (required)...' : 'Remote reason (required)...'}
+                    value={checkInNote}
+                    onChange={(e) => setCheckInNote(e.target.value)}
+                  />
+                )}
                 <button
                   type="button"
                   onClick={() => checkInMutation.mutate(workMode)}
-                  disabled={checkInMutation.isPending || locating}
+                  disabled={checkInMutation.isPending || locating || (needsRemoteNote && !checkInNote.trim())}
                   className="erp-btn-primary"
+                  title={needsRemoteNote && !checkInNote.trim() ? 'Please enter a short reason first' : undefined}
                 >
                   <LogIn className="h-4 w-4" />
                   {locating ? 'Locating...' : checkInMutation.isPending ? 'Checking in...' : 'Check In'}
@@ -438,6 +619,9 @@ export const AttendanceLeavePage: React.FC = () => {
           </div>
         )}
       </div>
+      )}
+
+      {showPersonalAttendance && <MyWeeklyTargetCard />}
 
       {stats && (
         <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
@@ -450,13 +634,15 @@ export const AttendanceLeavePage: React.FC = () => {
       )}
 
       <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
-        <button
-          type="button"
-          onClick={() => setTab('attendance')}
-          className={`rounded-xl px-4 py-2 text-sm font-medium ${tab === 'attendance' ? 'bg-[#635BDB] text-white' : 'bg-white text-[#788096] border border-slate-200 hover:text-[#20243A]'}`}
-        >
-          My Attendance History
-        </button>
+        {showPersonalAttendance && (
+          <button
+            type="button"
+            onClick={() => setTab('attendance')}
+            className={`rounded-xl px-4 py-2 text-sm font-medium ${tab === 'attendance' ? 'bg-[#635BDB] text-white' : 'bg-white text-[#788096] border border-slate-200 hover:text-[#20243A]'}`}
+          >
+            My Attendance History
+          </button>
+        )}
         {canViewTeamAttendance && (
           <button
             type="button"
@@ -466,12 +652,21 @@ export const AttendanceLeavePage: React.FC = () => {
             Team Attendance Logs
           </button>
         )}
+        {canViewTeamAttendance && (
+          <button
+            type="button"
+            onClick={() => setTab('targets')}
+            className={`rounded-xl px-4 py-2 text-sm font-medium ${tab === 'targets' ? 'bg-[#635BDB] text-white' : 'bg-white text-[#788096] border border-slate-200 hover:text-[#20243A]'}`}
+          >
+            Weekly Targets
+          </button>
+        )}
         <button
           type="button"
           onClick={() => setTab('leave')}
           className={`rounded-xl px-4 py-2 text-sm font-medium ${tab === 'leave' ? 'bg-[#635BDB] text-white' : 'bg-white text-[#788096] border border-slate-200 hover:text-[#20243A]'}`}
         >
-          Leave Balances &amp; Requests
+          {showPersonalAttendance ? 'Leave Balances & Requests' : 'Leave Requests'}
         </button>
         {canManageLeave && (
           <button
@@ -484,15 +679,25 @@ export const AttendanceLeavePage: React.FC = () => {
         )}
       </div>
 
-      {tab === 'attendance' && (
+      {tab === 'attendance' && showPersonalAttendance && (
         <div className="erp-card divide-y divide-slate-100">
           {(myAttQuery.data?.items ?? []).map((r) => (
             <div key={r.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 text-sm">
               <div>
                 <p className="font-semibold text-[#20243A]">{formatDate(r.attendanceDate)}</p>
-                <p className="text-xs text-[#788096]">
-                  In: {r.checkInAt ? new Date(r.checkInAt).toLocaleTimeString() : '—'} • Out:{' '}
-                  {r.checkOutAt ? new Date(r.checkOutAt).toLocaleTimeString() : '—'} • Mode: {r.workMode.toUpperCase()}
+                <p className="text-xs text-[#788096] flex flex-wrap items-center gap-1.5">
+                  <span>
+                    In: {r.checkInAt ? new Date(r.checkInAt).toLocaleTimeString() : '—'} • Out:{' '}
+                    {r.checkOutAt ? new Date(r.checkOutAt).toLocaleTimeString() : '—'} • Mode: {r.workMode.toUpperCase()}
+                  </span>
+                  {r.notes?.includes('Auto checked-out at shift end') && (
+                    <span
+                      className="inline-flex items-center rounded-full bg-amber-50 border border-amber-200/80 px-2 py-0.5 text-[10px] font-semibold text-amber-700"
+                      title={r.notes}
+                    >
+                      Auto Check-out
+                    </span>
+                  )}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2.5">
@@ -591,23 +796,36 @@ export const AttendanceLeavePage: React.FC = () => {
                     <RotateCcw className="h-3.5 w-3.5" /> Clear
                   </button>
                 )}
+                {canManageAttendance && (
+                  <button
+                    type="button"
+                    onClick={openMarkAttendance}
+                    className="erp-btn-primary py-1.5 px-3 text-xs ml-auto"
+                  >
+                    <Plus className="h-3.5 w-3.5" /> Mark Attendance
+                  </button>
+                )}
               </div>
             </div>
           }
         />
       )}
 
+      {tab === 'targets' && canViewTeamAttendance && <WeeklyTargetsPanel />}
+
       {tab === 'leave' && (
         <div className="space-y-6">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            {(balancesQuery.data ?? []).map((b) => (
-              <div key={b.id} className="erp-card p-4 space-y-1">
-                <p className="text-xs font-semibold text-[#788096]">{b.leaveType?.name}</p>
-                <p className="text-2xl font-bold text-[#20243A]">{b.remainingDays} <span className="text-xs font-normal text-[#788096]">days left</span></p>
-                <p className="text-[11px] text-[#788096]">Used {b.usedDays} of {b.allocatedDays}</p>
-              </div>
-            ))}
-          </div>
+          {showPersonalAttendance && (
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              {(balancesQuery.data ?? []).map((b) => (
+                <div key={b.id} className="erp-card p-4 space-y-1">
+                  <p className="text-xs font-semibold text-[#788096]">{b.leaveType?.name}</p>
+                  <p className="text-2xl font-bold text-[#20243A]">{b.remainingDays} <span className="text-xs font-normal text-[#788096]">days left</span></p>
+                  <p className="text-[11px] text-[#788096]">Used {b.usedDays} of {b.allocatedDays}</p>
+                </div>
+              ))}
+            </div>
+          )}
 
           <div className="erp-card overflow-hidden">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-3.5 bg-slate-50/50">
@@ -661,6 +879,125 @@ export const AttendanceLeavePage: React.FC = () => {
       )}
 
       {tab === 'policy' && canManageLeave && <LeavePolicyPanel />}
+
+      {/* HR/Admin Edit & Mark Attendance Modal */}
+      <FormDialog
+        open={attModalOpen}
+        onClose={() => setAttModalOpen(false)}
+        title={
+          editingAttRecord
+            ? `Edit Attendance — ${editingAttRecord.employee ? `${editingAttRecord.employee.firstName} ${editingAttRecord.employee.lastName}` : ''}`
+            : 'Mark Employee Attendance'
+        }
+        description={
+          editingAttRecord
+            ? `Adjust check-in/out times, status, work mode, or notes for ${formatDate(editingAttRecord.attendanceDate)}.`
+            : 'Create or update an attendance record for an employee on a specific date.'
+        }
+        maxWidth="md"
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            saveAttendanceMutation.mutate();
+          }}
+          className="space-y-4"
+        >
+          {!editingAttRecord && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="erp-label">Employee *</label>
+                <EmployeeSelector value={attEmployeeId} onChange={setAttEmployeeId} placeholder="Select employee" />
+              </div>
+              <div>
+                <label className="erp-label">Date *</label>
+                <input
+                  required
+                  type="date"
+                  className="erp-input"
+                  value={attDate}
+                  onChange={(e) => setAttDate(e.target.value)}
+                />
+              </div>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="erp-label">Check-In Time</label>
+              <input
+                type="time"
+                className="erp-input"
+                value={attCheckInTime}
+                onChange={(e) => setAttCheckInTime(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="erp-label">Check-Out Time</label>
+              <input
+                type="time"
+                className="erp-input"
+                value={attCheckOutTime}
+                onChange={(e) => setAttCheckOutTime(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="erp-label">Status *</label>
+              <select
+                required
+                className="erp-input"
+                value={attStatus}
+                onChange={(e) => setAttStatus(e.target.value as typeof attStatus)}
+              >
+                <option value="present">Present</option>
+                <option value="late">Late</option>
+                <option value="half_day">Half Day</option>
+                <option value="wfh">WFH</option>
+                <option value="on_leave">On Leave</option>
+                <option value="absent">Absent</option>
+              </select>
+            </div>
+            <div>
+              <label className="erp-label">Work Mode *</label>
+              <select
+                required
+                className="erp-input"
+                value={attWorkMode}
+                onChange={(e) => setAttWorkMode(e.target.value as typeof attWorkMode)}
+              >
+                <option value="office">Office</option>
+                <option value="wfh">Work From Home</option>
+                <option value="remote">Remote</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label className="erp-label">Notes</label>
+            <textarea
+              rows={2}
+              className="erp-input"
+              placeholder="Optional reason for adjustment (e.g. Forgot to check out)"
+              value={attNotes}
+              onChange={(e) => setAttNotes(e.target.value)}
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button type="button" onClick={() => setAttModalOpen(false)} className="erp-btn-secondary">
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={saveAttendanceMutation.isPending || (!editingAttRecord && !attEmployeeId)}
+              className="erp-btn-primary"
+            >
+              <Save className="h-4 w-4" />
+              {saveAttendanceMutation.isPending ? 'Saving...' : 'Save Attendance'}
+            </button>
+          </div>
+        </form>
+      </FormDialog>
 
       <FormDialog open={leaveOpen} onClose={() => setLeaveOpen(false)} title="Apply for Leave" maxWidth="sm">
         <form

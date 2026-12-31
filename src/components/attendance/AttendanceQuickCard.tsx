@@ -11,17 +11,23 @@ import { formatDateTime, getApiErrorMessage } from '@/lib/utils';
 type WorkMode = 'office' | 'wfh' | 'remote';
 
 export const AttendanceQuickCard: React.FC = () => {
-  const { user } = useAuth();
+  const { user, hasRole } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [workMode, setWorkMode] = useState<WorkMode>('office');
+  const [checkInNote, setCheckInNote] = useState('');
   const [geofenceError, setGeofenceError] = useState<string | null>(null);
   const [locating, setLocating] = useState(false);
 
+  const needsRemoteNote = workMode === 'wfh' || workMode === 'remote';
+
+  const isAdmin = Boolean(user?.isSuperAdmin || hasRole('org_admin'));
+  const showPersonalAttendance = !isAdmin && Boolean(user?.employee?.id);
   const geofenceActive = Boolean(user?.organization?.officeGeofenceEnabled);
 
   const myAttQuery = useQuery({
     queryKey: ['attendance', 'my'],
+    enabled: showPersonalAttendance,
     queryFn: async () =>
       unwrap<{
         today: {
@@ -40,7 +46,7 @@ export const AttendanceQuickCard: React.FC = () => {
   const checkInMutation = useMutation({
     mutationFn: async (selectedMode: WorkMode) => {
       setGeofenceError(null);
-      if (selectedMode === 'office' && geofenceActive) {
+      const sendWithGps = async () => {
         setLocating(true);
         try {
           const coords = await getCurrentPosition();
@@ -53,11 +59,28 @@ export const AttendanceQuickCard: React.FC = () => {
         } finally {
           setLocating(false);
         }
+      };
+
+      if (selectedMode === 'office' && geofenceActive) {
+        return sendWithGps();
       }
-      return api.post('/attendance/check-in', { workMode: selectedMode });
+
+      try {
+        return await api.post('/attendance/check-in', {
+          workMode: selectedMode,
+          notes: checkInNote.trim() || undefined,
+        });
+      } catch (err) {
+        const msg = getApiErrorMessage(err, '').toLowerCase();
+        if (selectedMode === 'office' && msg.includes('location')) {
+          return sendWithGps();
+        }
+        throw err;
+      }
     },
     onSuccess: () => {
       setGeofenceError(null);
+      setCheckInNote('');
       void queryClient.invalidateQueries({ queryKey: ['attendance'] });
       toast({ title: 'Checked in!', description: 'Your attendance has been marked for today.', variant: 'success' });
     },
@@ -65,7 +88,7 @@ export const AttendanceQuickCard: React.FC = () => {
       const msg = err instanceof Error && !('response' in err)
         ? err.message
         : getApiErrorMessage(err, 'Check-in failed');
-      if (workMode === 'office' && geofenceActive) {
+      if (workMode === 'office' && (geofenceActive || msg.toLowerCase().includes('location') || msg.toLowerCase().includes('away from the office'))) {
         setGeofenceError(msg);
       }
       toast({
@@ -90,7 +113,7 @@ export const AttendanceQuickCard: React.FC = () => {
       }),
   });
 
-  if (myAttQuery.isError) return null;
+  if (!showPersonalAttendance || myAttQuery.isError) return null;
 
   const todayRec = myAttQuery.data?.today;
   const isCheckedIn = Boolean(todayRec?.checkInAt);
@@ -137,6 +160,11 @@ export const AttendanceQuickCard: React.FC = () => {
                     ? `Office check-in verifies your location within ${user?.organization?.officeRadiusMeters ?? 200}m of ${user?.organization?.officeLocationLabel || 'the office'}.`
                     : 'You have not checked in yet today. Mark your attendance to start your day.'}
             </p>
+            {!isCheckedOut && (
+              <p className="text-[11px] text-[#788096]">
+                Forgot to check out? Open shifts are automatically checked out at shift end (11:55 PM IST).
+              </p>
+            )}
           </div>
         </div>
 
@@ -156,11 +184,22 @@ export const AttendanceQuickCard: React.FC = () => {
                 <option value="wfh">Work From Home</option>
                 <option value="remote">Remote</option>
               </select>
+              {needsRemoteNote && (
+                <input
+                  type="text"
+                  aria-label="Reason for WFH or Remote"
+                  className="erp-input w-52 py-2 text-xs"
+                  placeholder={workMode === 'wfh' ? 'WFH reason (required)...' : 'Remote reason (required)...'}
+                  value={checkInNote}
+                  onChange={(e) => setCheckInNote(e.target.value)}
+                />
+              )}
               <button
                 type="button"
                 onClick={() => checkInMutation.mutate(workMode)}
-                disabled={checkInMutation.isPending || locating}
+                disabled={checkInMutation.isPending || locating || (needsRemoteNote && !checkInNote.trim())}
                 className="erp-btn-primary"
+                title={needsRemoteNote && !checkInNote.trim() ? 'Please enter a short reason first' : undefined}
               >
                 <LogIn className="h-4 w-4" />
                 {locating ? 'Locating...' : checkInMutation.isPending ? 'Checking in...' : 'Check In'}

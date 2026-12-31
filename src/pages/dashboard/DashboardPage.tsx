@@ -21,6 +21,7 @@ import { UserAvatar } from '@/components/common/UserAvatar';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { ActivityTimeline } from '@/components/common/ActivityTimeline';
 import { AttendanceQuickCard } from '@/components/attendance/AttendanceQuickCard';
+import { MyWeeklyTargetCard } from '@/components/attendance/MyWeeklyTargetCard';
 import { isModuleEnabled } from '@/config/modules';
 import type { ActivityLogItem, Employee, NotificationItem } from '@/types/erp';
 
@@ -123,7 +124,12 @@ export const DashboardPage: React.FC = () => {
         }
       />
 
-      {isModuleEnabled('attendance') && <AttendanceQuickCard />}
+      {isModuleEnabled('attendance') && (
+        <>
+          <AttendanceQuickCard />
+          <MyWeeklyTargetCard />
+        </>
+      )}
 
       {/* ADMIN DASHBOARD */}
       {activeTab === 'admin' && (
