@@ -1,19 +1,26 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Users,
-  UserCheck,
-  UserX,
-  Network,
-  UsersRound,
-  UserPlus,
-  Mail,
+  AlertCircle,
   Briefcase,
   Building2,
+  CalendarCheck,
+  CalendarOff,
+  Check,
+  CheckSquare,
+  Clock,
+  Mail,
+  Plus,
+  Target,
+  UserCheck,
+  UserPlus,
+  Users,
+  X,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { api, unwrap } from '@/lib/api';
+import { useToast } from '@/components/common/ToastNotification';
 import { PageHeader } from '@/components/common/PageHeader';
 import { StatCard } from '@/components/common/StatCard';
 import { StatCardSkeleton } from '@/components/common/LoadingSkeleton';
@@ -22,16 +29,25 @@ import { StatusBadge } from '@/components/common/StatusBadge';
 import { ActivityTimeline } from '@/components/common/ActivityTimeline';
 import { AttendanceQuickCard } from '@/components/attendance/AttendanceQuickCard';
 import { MyWeeklyTargetCard } from '@/components/attendance/MyWeeklyTargetCard';
+import { QuickCreateTask } from '@/components/tasks/QuickCreateTask';
+import { TaskDetailDrawer } from '@/components/tasks/TaskDetailDrawer';
+import { TaskPriorityBadge, TaskStatusBadge } from '@/components/projects/ProjectBadges';
 import { isModuleEnabled } from '@/config/modules';
-import type { ActivityLogItem, Employee, NotificationItem } from '@/types/erp';
+import { formatDate, getApiErrorMessage } from '@/lib/utils';
+import type { ActivityLogItem, Employee, NotificationItem, PaginatedResponse } from '@/types/erp';
+import type { TaskItem } from '@/types/level2';
 
 type DashboardTab = 'admin' | 'hr' | 'employee';
 
 export const DashboardPage: React.FC = () => {
   const { user, hasRole, hasPermission } = useAuth();
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
   const isAdmin = Boolean(user?.isSuperAdmin || hasRole('org_admin'));
   const isHr = hasRole('hr_admin');
   const hasEmployeeProfile = Boolean(user?.employee?.id);
+  const [quickTaskOpen, setQuickTaskOpen] = useState(false);
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
 
   const availableTabs: Array<{ key: DashboardTab; label: string }> = [
     ...(isAdmin ? [{ key: 'admin' as const, label: 'Org Admin' }] : []),
@@ -61,6 +77,94 @@ export const DashboardPage: React.FC = () => {
       }>(await api.get('/dashboard/admin')),
   });
 
+  const attSummaryQuery = useQuery({
+    queryKey: ['attendance', 'summary'],
+    enabled: activeTab === 'admin' && isModuleEnabled('attendance') && hasPermission('attendance.view'),
+    queryFn: async () =>
+      unwrap<{
+        stats: {
+          totalActiveEmployees: number;
+          presentCount: number;
+          absentCount: number;
+          onLeaveCount: number;
+          lateCount: number;
+          currentlyWorkingCount: number;
+          attendanceRate: number;
+        };
+      }>(await api.get('/attendance/summary')),
+    retry: false,
+  });
+
+  const pendingLeavesQuery = useQuery({
+    queryKey: ['leave-requests', { status: 'pending' }],
+    enabled: activeTab === 'admin' && isModuleEnabled('attendance') && hasPermission('leave.approve'),
+    queryFn: async () =>
+      unwrap<
+        Array<{
+          id: string;
+          startDate: string;
+          endDate: string;
+          totalDays: number;
+          reason: string;
+          status: string;
+          employee?: { firstName: string; lastName: string };
+          leaveType?: { name: string; color: string };
+        }>
+      >(await api.get('/leave-requests', { params: { status: 'pending' } })),
+    retry: false,
+  });
+
+  const weeklyTargetsQuery = useQuery({
+    queryKey: ['attendance', 'weekly-targets', 'dashboard-summary'],
+    enabled: activeTab === 'admin' && isModuleEnabled('attendance') && hasPermission('attendance.view'),
+    queryFn: async () =>
+      unwrap<{
+        summary: { totalEmployees: number; achievedCount: number; pendingCount: number };
+      }>(await api.get('/attendance/weekly-targets')),
+    retry: false,
+  });
+
+  const overdueTasksQuery = useQuery({
+    queryKey: ['tasks', 'dashboard-overdue'],
+    enabled: activeTab === 'admin' && isModuleEnabled('tasks') && hasPermission('task.view'),
+    queryFn: async () =>
+      unwrap<PaginatedResponse<TaskItem>>(await api.get('/tasks', { params: { dueFilter: 'overdue' } })),
+    retry: false,
+  });
+
+  const todayTasksQuery = useQuery({
+    queryKey: ['tasks', 'dashboard-today'],
+    enabled: activeTab === 'admin' && isModuleEnabled('tasks') && hasPermission('task.view'),
+    queryFn: async () =>
+      unwrap<PaginatedResponse<TaskItem>>(await api.get('/tasks', { params: { dueFilter: 'today' } })),
+    retry: false,
+  });
+
+  const reviewLeaveMutation = useMutation({
+    mutationFn: ({ id, decision }: { id: string; decision: 'approve' | 'reject' }) =>
+      api.patch(`/leave-requests/${id}/${decision}`, {}),
+    onSuccess: (_, vars) => {
+      void queryClient.invalidateQueries({ queryKey: ['leave-requests'] });
+      void queryClient.invalidateQueries({ queryKey: ['attendance', 'summary'] });
+      toast({
+        title: vars.decision === 'approve' ? 'Leave approved' : 'Leave rejected',
+        variant: 'success',
+      });
+    },
+    onError: (err) => toast({ title: 'Action failed', description: getApiErrorMessage(err), variant: 'error' }),
+  });
+
+  const urgentTasks = React.useMemo(() => {
+    const map = new Map<string, TaskItem & { _urgency: 'overdue' | 'today' }>();
+    for (const t of overdueTasksQuery.data?.items ?? []) {
+      map.set(t.id, { ...t, _urgency: 'overdue' });
+    }
+    for (const t of todayTasksQuery.data?.items ?? []) {
+      if (!map.has(t.id)) map.set(t.id, { ...t, _urgency: 'today' });
+    }
+    return Array.from(map.values()).slice(0, 6);
+  }, [overdueTasksQuery.data, todayTasksQuery.data]);
+
   const hrQuery = useQuery({
     queryKey: ['dashboard', 'hr'],
     enabled: activeTab === 'hr',
@@ -89,6 +193,18 @@ export const DashboardPage: React.FC = () => {
       }>(await api.get('/dashboard/employee')),
   });
 
+  const myTasksQuery = useQuery({
+    queryKey: ['my-work', 'tasks', 'dashboard'],
+    enabled: activeTab === 'employee' && hasEmployeeProfile && isModuleEnabled('myWork'),
+    queryFn: async () => unwrap<TaskItem[]>(await api.get('/my-work/tasks')),
+    retry: false,
+  });
+
+  const activeMyTasks = React.useMemo(
+    () => (myTasksQuery.data ?? []).filter((t) => !t.completedAt && t.status?.category !== 'done').slice(0, 6),
+    [myTasksQuery.data],
+  );
+
   return (
     <div>
       <PageHeader
@@ -114,6 +230,39 @@ export const DashboardPage: React.FC = () => {
         }
       />
 
+      {activeTab === 'employee' && hasEmployeeProfile && (
+        <div className="mb-5 rounded-xl border border-[#635BDB]/15 bg-gradient-to-r from-[#F1F0FE]/80 via-white to-[#EEF6FE]/80 px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-xs shadow-xs">
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-1.5">
+            <div className="flex items-center gap-1.5">
+              <Building2 className="h-3.5 w-3.5 text-[#635BDB] shrink-0" />
+              <span className="text-[#788096]">Department:</span>
+              <span className="font-semibold text-[#20243A]">
+                {employeeQuery.data?.employee?.department?.name || 'Unassigned'}
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <Briefcase className="h-3.5 w-3.5 text-[#3985E8] shrink-0" />
+              <span className="text-[#788096]">Role:</span>
+              <span className="font-semibold text-[#20243A]">
+                {employeeQuery.data?.employee?.designation?.name || 'Member'}
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <Users className="h-3.5 w-3.5 text-[#14B8A6] shrink-0" />
+              <span className="text-[#788096]">Reports to:</span>
+              <span className="font-semibold text-[#20243A]">
+                {employeeQuery.data?.employee?.reportingManager
+                  ? `${employeeQuery.data.employee.reportingManager.firstName} ${employeeQuery.data.employee.reportingManager.lastName}`
+                  : 'None assigned'}
+              </span>
+            </div>
+          </div>
+          <Link to="/settings" className="text-xs font-semibold text-[#635BDB] hover:underline shrink-0">
+            My Profile →
+          </Link>
+        </div>
+      )}
+
       {isModuleEnabled('attendance') && (
         <>
           <AttendanceQuickCard />
@@ -128,44 +277,203 @@ export const DashboardPage: React.FC = () => {
             <StatCardSkeleton count={5} />
           ) : (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
-              <StatCard label="Total Employees" value={adminQuery.data?.stats.totalEmployees ?? 0} icon={<Users className="h-5 w-5" />} accent="primary" />
-              <StatCard label="Active Employees" value={adminQuery.data?.stats.activeEmployees ?? 0} icon={<UserCheck className="h-5 w-5" />} accent="success" />
-              <StatCard label="Inactive / Leave" value={adminQuery.data?.stats.inactiveEmployees ?? 0} icon={<UserX className="h-5 w-5" />} accent="warning" />
-              <StatCard label="Departments" value={adminQuery.data?.stats.totalDepartments ?? 0} icon={<Network className="h-5 w-5" />} accent="secondary" />
-              <StatCard label="Teams" value={adminQuery.data?.stats.totalTeams ?? 0} icon={<UsersRound className="h-5 w-5" />} accent="teal" />
+              <StatCard
+                label="Active Employees"
+                value={adminQuery.data?.stats.activeEmployees ?? 0}
+                icon={<Users className="h-5 w-5" />}
+                accent="primary"
+              />
+              <StatCard
+                label="Present Today"
+                value={attSummaryQuery.data?.stats.presentCount ?? 0}
+                icon={<UserCheck className="h-5 w-5" />}
+                accent="success"
+              />
+              <StatCard
+                label="On Leave Today"
+                value={attSummaryQuery.data?.stats.onLeaveCount ?? 0}
+                icon={<CalendarOff className="h-5 w-5" />}
+                accent="secondary"
+              />
+              <StatCard
+                label="Pending Leaves"
+                value={(pendingLeavesQuery.data ?? []).length}
+                icon={<Clock className="h-5 w-5" />}
+                accent={(pendingLeavesQuery.data ?? []).length > 0 ? 'warning' : 'teal'}
+              />
+              <StatCard
+                label="Weekly Target Pending"
+                value={weeklyTargetsQuery.data?.summary.pendingCount ?? 0}
+                icon={<Target className="h-5 w-5" />}
+                accent={(weeklyTargetsQuery.data?.summary.pendingCount ?? 0) > 0 ? 'warning' : 'success'}
+              />
             </div>
           )}
 
-          {/* Quick Actions */}
+          {/* Daily Quick Actions */}
           <div className="erp-card p-5">
             <h2 className="text-sm font-semibold text-[#20243A] mb-3.5">Quick Actions</h2>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              {isModuleEnabled('tasks') && hasPermission('task.create') && (
+                <button
+                  type="button"
+                  onClick={() => setQuickTaskOpen(true)}
+                  className="flex items-center gap-3 rounded-xl border border-slate-200 p-3.5 text-left hover:border-[#635BDB] hover:bg-[#F1F0FE]/40 transition"
+                >
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#F1F0FE] text-[#635BDB]">
+                    <Plus className="h-4 w-4" />
+                  </div>
+                  <span className="text-sm font-medium text-[#20243A]">Assign Task</span>
+                </button>
+              )}
               {hasPermission('employees:create') && (
-                <Link to="/employees?action=add" className="flex items-center gap-3 rounded-xl border border-slate-200 p-3.5 hover:border-[#635BDB] hover:bg-[#F1F0FE]/40 transition">
-                  <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#F1F0FE] text-[#635BDB]"><UserPlus className="h-4 w-4" /></div>
+                <Link
+                  to="/employees?action=add"
+                  className="flex items-center gap-3 rounded-xl border border-slate-200 p-3.5 hover:border-[#3985E8] hover:bg-[#EEF6FE]/40 transition"
+                >
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#EEF6FE] text-[#3985E8]">
+                    <UserPlus className="h-4 w-4" />
+                  </div>
                   <span className="text-sm font-medium text-[#20243A]">Add Employee</span>
                 </Link>
               )}
-              {hasPermission('departments:create') && (
-                <Link to="/departments?action=add" className="flex items-center gap-3 rounded-xl border border-slate-200 p-3.5 hover:border-[#3985E8] hover:bg-[#EEF6FE]/40 transition">
-                  <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#EEF6FE] text-[#3985E8]"><Network className="h-4 w-4" /></div>
-                  <span className="text-sm font-medium text-[#20243A]">Create Department</span>
+              {isModuleEnabled('attendance') && hasPermission('attendance.view') && (
+                <Link
+                  to="/attendance?tab=team"
+                  className="flex items-center gap-3 rounded-xl border border-slate-200 p-3.5 hover:border-[#14B8A6] hover:bg-[#ECFDFB]/40 transition"
+                >
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#ECFDFB] text-[#14B8A6]">
+                    <CalendarCheck className="h-4 w-4" />
+                  </div>
+                  <span className="text-sm font-medium text-[#20243A]">Attendance Logs</span>
                 </Link>
               )}
-              {hasPermission('teams:create') && (
-                <Link to="/teams?action=add" className="flex items-center gap-3 rounded-xl border border-slate-200 p-3.5 hover:border-[#14B8A6] hover:bg-[#ECFDFB]/40 transition">
-                  <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#ECFDFB] text-[#14B8A6]"><UsersRound className="h-4 w-4" /></div>
-                  <span className="text-sm font-medium text-[#20243A]">Create Team</span>
-                </Link>
-              )}
-              {hasPermission('users:create') && (
-                <Link to="/settings?tab=invitations" className="flex items-center gap-3 rounded-xl border border-slate-200 p-3.5 hover:border-[#635BDB] hover:bg-[#F1F0FE]/40 transition">
-                  <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#F1F0FE] text-[#635BDB]"><Mail className="h-4 w-4" /></div>
-                  <span className="text-sm font-medium text-[#20243A]">Invite User</span>
+              {isModuleEnabled('attendance') && hasPermission('attendance.view') && (
+                <Link
+                  to="/attendance?tab=targets"
+                  className="flex items-center gap-3 rounded-xl border border-slate-200 p-3.5 hover:border-[#635BDB] hover:bg-[#F1F0FE]/40 transition"
+                >
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#F1F0FE] text-[#635BDB]">
+                    <Target className="h-4 w-4" />
+                  </div>
+                  <span className="text-sm font-medium text-[#20243A]">Weekly Targets</span>
                 </Link>
               )}
             </div>
           </div>
+
+          {/* Action Required Today: Pending Leaves + Overdue/Due-Today Tasks */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {/* Pending Leave Approvals */}
+            <div className="erp-card p-5 flex flex-col">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="text-sm font-semibold text-[#20243A] flex items-center gap-2">
+                  <CalendarOff className="h-4 w-4 text-[#F59E0B]" />
+                  Pending Leave Requests ({(pendingLeavesQuery.data ?? []).length})
+                </h2>
+                <Link to="/attendance?tab=leave" className="text-xs font-medium text-[#635BDB] hover:underline">
+                  View all
+                </Link>
+              </div>
+              <div className="space-y-2.5 flex-1">
+                {(pendingLeavesQuery.data ?? []).slice(0, 5).map((lr) => (
+                  <div
+                    key={lr.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-100 p-3 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-semibold text-[#20243A] truncate">
+                        {lr.employee ? `${lr.employee.firstName} ${lr.employee.lastName}` : 'Employee'} •{' '}
+                        <span className="text-[#635BDB]">{lr.leaveType?.name} ({lr.totalDays}d)</span>
+                      </p>
+                      <p className="text-[#788096] mt-0.5 truncate">
+                        {formatDate(lr.startDate)} → {formatDate(lr.endDate)} • {lr.reason}
+                      </p>
+                    </div>
+                    {hasPermission('leave.approve') && (
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          disabled={reviewLeaveMutation.isPending}
+                          onClick={() => reviewLeaveMutation.mutate({ id: lr.id, decision: 'approve' })}
+                          className="erp-btn-secondary py-1 px-2 text-xs text-[#16A34A] hover:bg-emerald-50"
+                        >
+                          <Check className="h-3.5 w-3.5" /> Approve
+                        </button>
+                        <button
+                          type="button"
+                          disabled={reviewLeaveMutation.isPending}
+                          onClick={() => reviewLeaveMutation.mutate({ id: lr.id, decision: 'reject' })}
+                          className="erp-btn-secondary py-1 px-2 text-xs text-[#EF4444] hover:bg-red-50"
+                        >
+                          <X className="h-3.5 w-3.5" /> Reject
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+                {(pendingLeavesQuery.data ?? []).length === 0 && (
+                  <p className="py-6 text-center text-xs text-[#788096]">
+                    All caught up — no pending leave requests.
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {/* Overdue & Due-Today Tasks */}
+            <div className="erp-card p-5 flex flex-col">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="text-sm font-semibold text-[#20243A] flex items-center gap-2">
+                  <AlertCircle className="h-4 w-4 text-[#EF4444]" />
+                  Overdue &amp; Due Today ({urgentTasks.length})
+                </h2>
+                <Link to="/tasks" className="text-xs font-medium text-[#635BDB] hover:underline">
+                  All tasks
+                </Link>
+              </div>
+              <div className="space-y-2 flex-1">
+                {urgentTasks.map((t) => (
+                  <Link
+                    key={t.id}
+                    to={`/tasks/${t.id}`}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 p-3 hover:bg-slate-50 transition"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-[#20243A] truncate">
+                        <span className="text-[#635BDB] mr-1.5">{t.taskKey}</span>
+                        {t.title}
+                      </p>
+                      <p className="text-[11px] text-[#788096] mt-0.5 truncate">
+                        {t.primaryAssignee
+                          ? `${t.primaryAssignee.firstName} ${t.primaryAssignee.lastName}`
+                          : 'Unassigned'}{' '}
+                        • Due {formatDate(t.dueDate)}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                          t._urgency === 'overdue'
+                            ? 'bg-red-50 text-[#EF4444]'
+                            : 'bg-amber-50 text-amber-700'
+                        }`}
+                      >
+                        {t._urgency === 'overdue' ? 'Overdue' : 'Today'}
+                      </span>
+                      <TaskPriorityBadge priority={t.priority} />
+                    </div>
+                  </Link>
+                ))}
+                {urgentTasks.length === 0 && (
+                  <p className="py-6 text-center text-xs text-[#788096] flex items-center justify-center gap-1.5">
+                    <CheckSquare className="h-4 w-4 text-[#16A34A]" /> No overdue or due-today tasks.
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <QuickCreateTask open={quickTaskOpen} onClose={() => setQuickTaskOpen(false)} />
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             {/* Department Distribution */}
@@ -281,37 +589,50 @@ export const DashboardPage: React.FC = () => {
       {/* EMPLOYEE DASHBOARD */}
       {activeTab === 'employee' && (
         <div className="space-y-6">
-          <div className="erp-card p-6 bg-gradient-to-r from-[#635BDB] to-[#3985E8] text-white">
-            <h2 className="text-xl font-bold">Welcome to {user?.organization?.name}, {user?.firstName}!</h2>
-            <p className="mt-1 text-sm text-white/85">
-              Here is your personal workspace profile, reporting line, and team overview.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <StatCard
-              label="Department"
-              value={employeeQuery.data?.employee?.department?.name || 'Unassigned'}
-              icon={<Building2 className="h-5 w-5" />}
-              accent="primary"
-            />
-            <StatCard
-              label="Designation"
-              value={employeeQuery.data?.employee?.designation?.name || 'Member'}
-              icon={<Briefcase className="h-5 w-5" />}
-              accent="secondary"
-            />
-            <StatCard
-              label="Reporting Manager"
-              value={
-                employeeQuery.data?.employee?.reportingManager
-                  ? `${employeeQuery.data.employee.reportingManager.firstName} ${employeeQuery.data.employee.reportingManager.lastName}`
-                  : 'None assigned'
-              }
-              icon={<Users className="h-5 w-5" />}
-              accent="teal"
-            />
-          </div>
+          {/* My Tasks Quick Card */}
+          {hasEmployeeProfile && isModuleEnabled('myWork') && (
+            <div className="erp-card p-5 space-y-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-[#20243A] flex items-center gap-2">
+                  <CheckSquare className="h-4 w-4 text-[#635BDB]" />
+                  My Open Tasks ({activeMyTasks.length})
+                </h3>
+                <Link to="/my-work" className="text-xs font-medium text-[#635BDB] hover:underline">
+                  View all in My Work
+                </Link>
+              </div>
+              <div className="space-y-2">
+                {activeMyTasks.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setSelectedTaskId(t.id)}
+                    className="flex w-full flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-100 p-3 text-left hover:bg-slate-50 transition"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-[#20243A] truncate">
+                        <span className="text-xs font-bold text-[#635BDB] mr-1.5">{t.taskKey}</span>
+                        {t.title}
+                      </p>
+                      <p className="text-xs text-[#788096] mt-0.5 truncate">
+                        {t.project?.name ? `${t.project.name} • ` : ''}
+                        {t.dueDate ? `Due ${formatDate(t.dueDate)}` : 'No due date'}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <TaskPriorityBadge priority={t.priority} />
+                      <TaskStatusBadge status={t.status} />
+                    </div>
+                  </button>
+                ))}
+                {!myTasksQuery.isLoading && activeMyTasks.length === 0 && (
+                  <p className="py-5 text-center text-xs text-[#788096]">
+                    You have no open tasks assigned right now.
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <div className="erp-card p-5">
@@ -347,6 +668,7 @@ export const DashboardPage: React.FC = () => {
               </div>
             </div>
           </div>
+          <TaskDetailDrawer taskId={selectedTaskId} onClose={() => setSelectedTaskId(null)} />
         </div>
       )}
     </div>
