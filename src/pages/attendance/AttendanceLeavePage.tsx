@@ -52,9 +52,11 @@ export const AttendanceLeavePage: React.FC = () => {
   const isAdmin = Boolean(user?.isSuperAdmin || hasRole('org_admin'));
   const showPersonalAttendance = !isAdmin && Boolean(user?.employee?.id);
   const geofenceActive = Boolean(user?.organization?.officeGeofenceEnabled);
-  const canViewTeamAttendance = hasPermission('attendance.view');
   const canManageAttendance = hasPermission('attendance.manage');
   const canManageLeave = hasPermission('leave.approve');
+  const canViewTeamAttendance = Boolean(
+    isAdmin || hasRole('hr_admin') || canManageAttendance || canManageLeave,
+  );
   const defaultTab: 'attendance' | 'team' | 'targets' | 'leave' | 'policy' = showPersonalAttendance
     ? 'attendance'
     : canViewTeamAttendance
