@@ -53,7 +53,7 @@ export const AttendanceLeavePage: React.FC = () => {
   const queryClient = useQueryClient();
 
   const isAdmin = Boolean(user?.isSuperAdmin || hasRole('org_admin'));
-  const showPersonalAttendance = !isAdmin && Boolean(user?.employee?.id);
+  const showPersonalAttendance = Boolean(user?.employee?.id);
   const geofenceActive = Boolean(user?.organization?.officeGeofenceEnabled);
   const canManageAttendance = hasPermission('attendance.manage');
   const canManageLeave = hasPermission('leave.approve');

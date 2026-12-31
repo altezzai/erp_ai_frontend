@@ -35,12 +35,11 @@ interface MyWeeklyTargetResponse {
 }
 
 export const MyWeeklyTargetCard: React.FC = () => {
-  const { user, hasRole } = useAuth();
+  const { user } = useAuth();
   const currentWeekMonday = getMondayIso();
   const [weekStart, setWeekStart] = useState(currentWeekMonday);
 
-  const isAdmin = Boolean(user?.isSuperAdmin || hasRole('org_admin'));
-  const showPersonal = !isAdmin && Boolean(user?.employee?.id);
+  const showPersonal = Boolean(user?.employee?.id);
 
   const targetQuery = useQuery({
     queryKey: ['attendance', 'weekly-targets', 'my', weekStart],

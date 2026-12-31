@@ -12,7 +12,7 @@ import { formatDateTime, getApiErrorMessage } from '@/lib/utils';
 type WorkMode = 'office' | 'wfh' | 'remote';
 
 export const AttendanceQuickCard: React.FC = () => {
-  const { user, hasRole } = useAuth();
+  const { user } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [workMode, setWorkMode] = useState<WorkMode>('office');
@@ -22,8 +22,7 @@ export const AttendanceQuickCard: React.FC = () => {
 
   const needsRemoteNote = workMode === 'wfh' || workMode === 'remote';
 
-  const isAdmin = Boolean(user?.isSuperAdmin || hasRole('org_admin'));
-  const showPersonalAttendance = !isAdmin && Boolean(user?.employee?.id);
+  const showPersonalAttendance = Boolean(user?.employee?.id);
   const geofenceActive = Boolean(user?.organization?.officeGeofenceEnabled);
 
   const myAttQuery = useQuery({
