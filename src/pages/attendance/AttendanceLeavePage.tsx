@@ -5,6 +5,7 @@ import { api, unwrap } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/common/ToastNotification';
 import { getCurrentPosition } from '@/lib/geolocation';
+import { formatElapsedHms, getElapsedMs, useLiveClock } from '@/hooks/useLiveClock';
 import { PageHeader } from '@/components/common/PageHeader';
 import { StatCard } from '@/components/common/StatCard';
 import { StatusBadge } from '@/components/common/StatusBadge';
@@ -355,6 +356,13 @@ export const AttendanceLeavePage: React.FC = () => {
   const todayRec = myAttQuery.data?.today;
   const stats = orgAttQuery.data?.stats;
 
+  const isHeroWorking = Boolean(todayRec?.checkInAt && !todayRec?.checkOutAt);
+  const hasOpenTeamShift = Boolean(
+    tab === 'team' && (teamAttQuery.data?.items ?? []).some((r) => r.checkInAt && !r.checkOutAt),
+  );
+  const liveNow = useLiveClock(isHeroWorking || hasOpenTeamShift, isHeroWorking ? 1000 : 15_000);
+  const heroLiveTimer = isHeroWorking ? formatElapsedHms(getElapsedMs(todayRec?.checkInAt, liveNow)) : '';
+
   const setDatePreset = (preset: 'today' | 'week' | 'month') => {
     const now = new Date();
     const end = now.toISOString().slice(0, 10);
@@ -448,7 +456,17 @@ export const AttendanceLeavePage: React.FC = () => {
     {
       key: 'workedMinutes',
       header: 'Hours',
-      render: (r) => <span className="text-xs font-semibold text-[#20243A]">{(r.workedMinutes / 60).toFixed(1)}h</span>,
+      render: (r) => {
+        if (r.checkInAt && !r.checkOutAt) {
+          const hrs = (getElapsedMs(r.checkInAt, liveNow) / 3_600_000).toFixed(1);
+          return (
+            <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#16A34A]">
+              {hrs}h <span className="text-[10px] font-medium text-[#16A34A]/80">live</span>
+            </span>
+          );
+        }
+        return <span className="text-xs font-semibold text-[#20243A]">{(r.workedMinutes / 60).toFixed(1)}h</span>;
+      },
     },
     {
       key: 'workMode',
@@ -527,6 +545,12 @@ export const AttendanceLeavePage: React.FC = () => {
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <p className="text-sm font-bold text-[#20243A]">Today&rsquo;s Attendance ({new Date().toLocaleDateString()})</p>
+              {isHeroWorking && (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-[#16A34A]">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#16A34A] animate-pulse" />
+                  Working • <span className="font-mono">{heroLiveTimer}</span>
+                </span>
+              )}
               {todayRec?.checkInDistanceMeters != null && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-[#F1F0FE] px-2 py-0.5 text-[11px] font-medium text-[#635BDB]">
                   <MapPin className="h-3 w-3" /> {Math.round(todayRec.checkInDistanceMeters)}m from office

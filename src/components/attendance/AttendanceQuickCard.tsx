@@ -6,6 +6,7 @@ import { api, unwrap } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/common/ToastNotification';
 import { getCurrentPosition } from '@/lib/geolocation';
+import { formatElapsedHms, getElapsedMs, useLiveClock } from '@/hooks/useLiveClock';
 import { formatDateTime, getApiErrorMessage } from '@/lib/utils';
 
 type WorkMode = 'office' | 'wfh' | 'remote';
@@ -118,6 +119,9 @@ export const AttendanceQuickCard: React.FC = () => {
   const todayRec = myAttQuery.data?.today;
   const isCheckedIn = Boolean(todayRec?.checkInAt);
   const isCheckedOut = Boolean(todayRec?.checkOutAt);
+  const isActivelyWorking = isCheckedIn && !isCheckedOut;
+  const now = useLiveClock(isActivelyWorking, 1000);
+  const liveTimerText = isActivelyWorking ? formatElapsedHms(getElapsedMs(todayRec?.checkInAt, now)) : '';
   const todayLabel = new Date().toLocaleDateString(undefined, {
     weekday: 'long',
     month: 'short',
@@ -135,9 +139,10 @@ export const AttendanceQuickCard: React.FC = () => {
             <div className="flex flex-wrap items-center gap-2">
               <p className="text-sm font-bold text-[#20243A]">Today&rsquo;s Attendance</p>
               <span className="text-xs text-[#788096]">• {todayLabel}</span>
-              {isCheckedIn && !isCheckedOut && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-[#16A34A]">
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#16A34A] animate-pulse" /> Working
+              {isActivelyWorking && (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-[#16A34A]">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#16A34A] animate-pulse" />
+                  Working • <span className="font-mono">{liveTimerText}</span>
                 </span>
               )}
               {isCheckedOut && (
