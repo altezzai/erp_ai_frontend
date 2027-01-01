@@ -32,6 +32,8 @@ export interface PermissionItem {
   description?: string | null;
 }
 
+export type WorkPolicy = 'office_only' | 'hybrid' | 'remote';
+
 export interface UserSummary {
   id: string;
   email: string;
@@ -52,6 +54,7 @@ export interface UserSummary {
     departmentId?: string | null;
     designationId?: string | null;
     reportingManagerId?: string | null;
+    workPolicy?: WorkPolicy;
   } | null;
 }
 
@@ -153,6 +156,7 @@ export interface Employee {
   joiningDate?: string | null;
   employmentType: 'full_time' | 'part_time' | 'contract' | 'intern' | 'consultant';
   employmentStatus: 'active' | 'inactive' | 'on_leave' | 'probation' | 'terminated';
+  workPolicy?: WorkPolicy;
   workLocation?: string | null;
   skills: string[];
   experienceYears: number;

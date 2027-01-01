@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, ArrowRight, CheckCircle2, Clock, LogIn, LogOut, MapPin } from 'lucide-react';
@@ -20,10 +20,37 @@ export const AttendanceQuickCard: React.FC = () => {
   const [geofenceError, setGeofenceError] = useState<string | null>(null);
   const [locating, setLocating] = useState(false);
 
-  const needsRemoteNote = workMode === 'wfh' || workMode === 'remote';
-
   const showPersonalAttendance = Boolean(user?.employee?.id);
   const geofenceActive = Boolean(user?.organization?.officeGeofenceEnabled);
+  const workPolicy = user?.employee?.workPolicy ?? 'office_only';
+
+  const wfhTodayQuery = useQuery({
+    queryKey: ['wfh-requests', 'today'],
+    enabled: showPersonalAttendance && workPolicy === 'office_only',
+    queryFn: async () =>
+      unwrap<{ hasApprovedWfhToday: boolean; request?: { reason?: string } | null }>(
+        await api.get('/wfh-requests/today'),
+      ),
+    retry: false,
+  });
+
+  const hasApprovedWfhToday = Boolean(wfhTodayQuery.data?.hasApprovedWfhToday);
+
+  const allowedModes = useMemo<WorkMode[]>(() => {
+    if (workPolicy === 'remote') return ['remote', 'wfh'];
+    if (workPolicy === 'hybrid') return ['office', 'wfh'];
+    return hasApprovedWfhToday ? ['office', 'wfh'] : ['office'];
+  }, [workPolicy, hasApprovedWfhToday]);
+
+  useEffect(() => {
+    if (!allowedModes.includes(workMode)) {
+      setWorkMode(allowedModes[0]);
+    } else if (workPolicy === 'office_only' && hasApprovedWfhToday && workMode === 'office') {
+      // Keep user choice, or they can switch freely between Office and approved WFH
+    }
+  }, [allowedModes, workMode, workPolicy, hasApprovedWfhToday]);
+
+  const needsRemoteNote = workPolicy === 'hybrid' && workMode === 'wfh';
 
   const myAttQuery = useQuery({
     queryKey: ['attendance', 'my'],
@@ -179,14 +206,19 @@ export const AttendanceQuickCard: React.FC = () => {
                 aria-label="Work mode"
                 className="erp-input w-40 py-2 text-xs"
                 value={workMode}
+                disabled={allowedModes.length === 1}
                 onChange={(e) => {
                   setWorkMode(e.target.value as WorkMode);
                   setGeofenceError(null);
                 }}
               >
-                <option value="office">Office</option>
-                <option value="wfh">Work From Home</option>
-                <option value="remote">Remote</option>
+                {allowedModes.includes('office') && <option value="office">Office</option>}
+                {allowedModes.includes('wfh') && (
+                  <option value="wfh">
+                    {hasApprovedWfhToday ? 'Work From Home (Approved)' : 'Work From Home'}
+                  </option>
+                )}
+                {allowedModes.includes('remote') && <option value="remote">Remote</option>}
               </select>
               {needsRemoteNote && (
                 <input
@@ -239,26 +271,22 @@ export const AttendanceQuickCard: React.FC = () => {
             <span>{geofenceError}</span>
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                setWorkMode('wfh');
-                setGeofenceError(null);
-              }}
-              className="erp-btn-secondary py-1 px-2.5 text-xs bg-white"
-            >
-              Switch to WFH
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setWorkMode('remote');
-                setGeofenceError(null);
-              }}
-              className="erp-btn-secondary py-1 px-2.5 text-xs bg-white"
-            >
-              Switch to Remote
-            </button>
+            {allowedModes.includes('wfh') ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setWorkMode('wfh');
+                  setGeofenceError(null);
+                }}
+                className="erp-btn-secondary py-1 px-2.5 text-xs bg-white"
+              >
+                Switch to WFH
+              </button>
+            ) : (
+              <Link to="/attendance?tab=wfh" className="erp-btn-secondary py-1 px-2.5 text-xs bg-white">
+                Request WFH
+              </Link>
+            )}
           </div>
         </div>
       )}

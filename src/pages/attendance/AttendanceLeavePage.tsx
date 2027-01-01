@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, CalendarOff, Check, Clock, LogIn, LogOut, MapPin, Pencil, Plus, RotateCcw, Save, UserCheck, Users, X } from 'lucide-react';
@@ -19,6 +19,7 @@ import { FilterDropdown } from '@/components/common/FilterDropdown';
 import { LeavePolicyPanel, type LeaveTypePolicy } from '@/components/attendance/LeavePolicyPanel';
 import { MyWeeklyTargetCard } from '@/components/attendance/MyWeeklyTargetCard';
 import { WeeklyTargetsPanel } from '@/components/attendance/WeeklyTargetsPanel';
+import { WfhAndModePanel } from '@/components/attendance/WfhAndModePanel';
 import { formatDate, formatDateTime, getApiErrorMessage } from '@/lib/utils';
 import type { PaginatedResponse } from '@/types/erp';
 
@@ -60,7 +61,7 @@ export const AttendanceLeavePage: React.FC = () => {
   const canViewTeamAttendance = Boolean(
     isAdmin || hasRole('hr_admin') || canManageAttendance || canManageLeave,
   );
-  const defaultTab: 'attendance' | 'team' | 'targets' | 'leave' | 'policy' = showPersonalAttendance
+  const defaultTab: 'attendance' | 'team' | 'targets' | 'wfh' | 'leave' | 'policy' = showPersonalAttendance
     ? 'attendance'
     : canViewTeamAttendance
       ? 'team'
@@ -68,16 +69,17 @@ export const AttendanceLeavePage: React.FC = () => {
 
   const resolveTabFromParam = (
     raw: string | null,
-  ): 'attendance' | 'team' | 'targets' | 'leave' | 'policy' | null => {
+  ): 'attendance' | 'team' | 'targets' | 'wfh' | 'leave' | 'policy' | null => {
     if (raw === 'attendance' && showPersonalAttendance) return 'attendance';
     if (raw === 'team' && canViewTeamAttendance) return 'team';
     if (raw === 'targets' && canViewTeamAttendance) return 'targets';
+    if (raw === 'wfh') return 'wfh';
     if (raw === 'leave') return 'leave';
     if (raw === 'policy' && canManageLeave) return 'policy';
     return null;
   };
 
-  const [tab, setTab] = useState<'attendance' | 'team' | 'targets' | 'leave' | 'policy'>(
+  const [tab, setTab] = useState<'attendance' | 'team' | 'targets' | 'wfh' | 'leave' | 'policy'>(
     () => resolveTabFromParam(searchParams.get('tab')) ?? defaultTab,
   );
 
@@ -86,7 +88,7 @@ export const AttendanceLeavePage: React.FC = () => {
     if (fromParam) setTab(fromParam);
   }, [searchParams, showPersonalAttendance, canViewTeamAttendance, canManageLeave]);
 
-  const selectTab = (next: 'attendance' | 'team' | 'targets' | 'leave' | 'policy') => {
+  const selectTab = (next: 'attendance' | 'team' | 'targets' | 'wfh' | 'leave' | 'policy') => {
     setTab(next);
     setSearchParams({ tab: next }, { replace: true });
   };
@@ -96,7 +98,31 @@ export const AttendanceLeavePage: React.FC = () => {
   const [locating, setLocating] = useState(false);
   const [leaveOpen, setLeaveOpen] = useState(false);
 
-  const needsRemoteNote = workMode === 'wfh' || workMode === 'remote';
+  const workPolicy = user?.employee?.workPolicy ?? 'office_only';
+
+  const wfhTodayQuery = useQuery({
+    queryKey: ['wfh-requests', 'today'],
+    enabled: showPersonalAttendance && workPolicy === 'office_only',
+    queryFn: async () =>
+      unwrap<{ hasApprovedWfhToday: boolean }>(await api.get('/wfh-requests/today')),
+    retry: false,
+  });
+
+  const hasApprovedWfhToday = Boolean(wfhTodayQuery.data?.hasApprovedWfhToday);
+
+  const allowedModes = useMemo<Array<'office' | 'wfh' | 'remote'>>(() => {
+    if (workPolicy === 'remote') return ['remote', 'wfh'];
+    if (workPolicy === 'hybrid') return ['office', 'wfh'];
+    return hasApprovedWfhToday ? ['office', 'wfh'] : ['office'];
+  }, [workPolicy, hasApprovedWfhToday]);
+
+  useEffect(() => {
+    if (!allowedModes.includes(workMode)) {
+      setWorkMode(allowedModes[0]);
+    }
+  }, [allowedModes, workMode]);
+
+  const needsRemoteNote = workPolicy === 'hybrid' && workMode === 'wfh';
 
   // Team attendance filters
   const [teamEmployeeId, setTeamEmployeeId] = useState('');
@@ -600,14 +626,19 @@ export const AttendanceLeavePage: React.FC = () => {
                 <select
                   className="erp-input w-40 py-2 text-xs"
                   value={workMode}
+                  disabled={allowedModes.length === 1}
                   onChange={(e) => {
                     setWorkMode(e.target.value as typeof workMode);
                     setGeofenceError(null);
                   }}
                 >
-                  <option value="office">Office</option>
-                  <option value="wfh">Work From Home</option>
-                  <option value="remote">Remote</option>
+                  {allowedModes.includes('office') && <option value="office">Office</option>}
+                  {allowedModes.includes('wfh') && (
+                    <option value="wfh">
+                      {hasApprovedWfhToday ? 'Work From Home (Approved)' : 'Work From Home'}
+                    </option>
+                  )}
+                  {allowedModes.includes('remote') && <option value="remote">Remote</option>}
                 </select>
                 {needsRemoteNote && (
                   <input
@@ -647,26 +678,26 @@ export const AttendanceLeavePage: React.FC = () => {
               <span>{geofenceError}</span>
             </div>
             <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => {
-                  setWorkMode('wfh');
-                  setGeofenceError(null);
-                }}
-                className="erp-btn-secondary py-1 px-2.5 text-xs bg-white"
-              >
-                Switch to WFH
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setWorkMode('remote');
-                  setGeofenceError(null);
-                }}
-                className="erp-btn-secondary py-1 px-2.5 text-xs bg-white"
-              >
-                Switch to Remote
-              </button>
+              {allowedModes.includes('wfh') ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setWorkMode('wfh');
+                    setGeofenceError(null);
+                  }}
+                  className="erp-btn-secondary py-1 px-2.5 text-xs bg-white"
+                >
+                  Switch to WFH
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => selectTab('wfh')}
+                  className="erp-btn-secondary py-1 px-2.5 text-xs bg-white"
+                >
+                  Request WFH
+                </button>
+              )}
             </div>
           </div>
         )}
@@ -713,6 +744,13 @@ export const AttendanceLeavePage: React.FC = () => {
             Weekly Targets
           </button>
         )}
+        <button
+          type="button"
+          onClick={() => selectTab('wfh')}
+          className={`rounded-xl px-4 py-2 text-sm font-medium ${tab === 'wfh' ? 'bg-[#635BDB] text-white' : 'bg-white text-[#788096] border border-slate-200 hover:text-[#20243A]'}`}
+        >
+          WFH &amp; Mode Summary
+        </button>
         <button
           type="button"
           onClick={() => selectTab('leave')}
@@ -864,6 +902,8 @@ export const AttendanceLeavePage: React.FC = () => {
       )}
 
       {tab === 'targets' && canViewTeamAttendance && <WeeklyTargetsPanel />}
+
+      {tab === 'wfh' && <WfhAndModePanel />}
 
       {tab === 'leave' && (
         <div className="space-y-6">

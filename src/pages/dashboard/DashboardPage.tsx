@@ -10,6 +10,7 @@ import {
   Check,
   CheckSquare,
   Clock,
+  Home,
   Mail,
   Plus,
   Target,
@@ -112,6 +113,40 @@ export const DashboardPage: React.FC = () => {
         }>
       >(await api.get('/leave-requests', { params: { status: 'pending' } })),
     retry: false,
+  });
+
+  const pendingWfhQuery = useQuery({
+    queryKey: ['wfh-requests', { status: 'pending' }],
+    enabled:
+      activeTab === 'admin' &&
+      isModuleEnabled('attendance') &&
+      (hasPermission('attendance.manage') || hasPermission('leave.approve')),
+    queryFn: async () =>
+      unwrap<
+        Array<{
+          id: string;
+          startDate: string;
+          endDate: string;
+          totalDays: number;
+          reason: string;
+          status: string;
+          employee?: { firstName: string; lastName: string };
+        }>
+      >(await api.get('/wfh-requests', { params: { status: 'pending' } })),
+    retry: false,
+  });
+
+  const reviewWfhMutation = useMutation({
+    mutationFn: ({ id, decision }: { id: string; decision: 'approve' | 'reject' }) =>
+      api.patch(`/wfh-requests/${id}/${decision}`, {}),
+    onSuccess: (_, vars) => {
+      void queryClient.invalidateQueries({ queryKey: ['wfh-requests'] });
+      toast({
+        title: vars.decision === 'approve' ? 'WFH approved' : 'WFH rejected',
+        variant: 'success',
+      });
+    },
+    onError: (err) => toast({ title: 'Action failed', description: getApiErrorMessage(err), variant: 'error' }),
   });
 
   const weeklyTargetsQuery = useQuery({
@@ -362,14 +397,14 @@ export const DashboardPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Action Required Today: Pending Leaves + Overdue/Due-Today Tasks */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {/* Action Required Today: Pending Leaves + Pending WFH + Overdue/Due-Today Tasks */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             {/* Pending Leave Approvals */}
             <div className="erp-card p-5 flex flex-col">
               <div className="flex items-center justify-between mb-4">
                 <h2 className="text-sm font-semibold text-[#20243A] flex items-center gap-2">
                   <CalendarOff className="h-4 w-4 text-[#F59E0B]" />
-                  Pending Leave Requests ({(pendingLeavesQuery.data ?? []).length})
+                  Pending Leaves ({(pendingLeavesQuery.data ?? []).length})
                 </h2>
                 <Link to="/attendance?tab=leave" className="text-xs font-medium text-[#635BDB] hover:underline">
                   View all
@@ -415,6 +450,62 @@ export const DashboardPage: React.FC = () => {
                 {(pendingLeavesQuery.data ?? []).length === 0 && (
                   <p className="py-6 text-center text-xs text-[#788096]">
                     All caught up — no pending leave requests.
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {/* Pending WFH Approvals */}
+            <div className="erp-card p-5 flex flex-col">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="text-sm font-semibold text-[#20243A] flex items-center gap-2">
+                  <Home className="h-4 w-4 text-[#3985E8]" />
+                  Pending WFH ({(pendingWfhQuery.data ?? []).length})
+                </h2>
+                <Link to="/attendance?tab=wfh" className="text-xs font-medium text-[#635BDB] hover:underline">
+                  View all
+                </Link>
+              </div>
+              <div className="space-y-2.5 flex-1">
+                {(pendingWfhQuery.data ?? []).slice(0, 5).map((req) => (
+                  <div
+                    key={req.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-100 p-3 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-semibold text-[#20243A] truncate">
+                        {req.employee ? `${req.employee.firstName} ${req.employee.lastName}` : 'Employee'} •{' '}
+                        <span className="text-[#3985E8]">{req.totalDays}d WFH</span>
+                      </p>
+                      <p className="text-[#788096] mt-0.5 truncate">
+                        {formatDate(req.startDate)} → {formatDate(req.endDate)} • {req.reason}
+                      </p>
+                    </div>
+                    {(hasPermission('attendance.manage') || hasPermission('leave.approve')) && (
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          disabled={reviewWfhMutation.isPending}
+                          onClick={() => reviewWfhMutation.mutate({ id: req.id, decision: 'approve' })}
+                          className="erp-btn-secondary py-1 px-2 text-xs text-[#16A34A] hover:bg-emerald-50"
+                        >
+                          <Check className="h-3.5 w-3.5" /> Approve
+                        </button>
+                        <button
+                          type="button"
+                          disabled={reviewWfhMutation.isPending}
+                          onClick={() => reviewWfhMutation.mutate({ id: req.id, decision: 'reject' })}
+                          className="erp-btn-secondary py-1 px-2 text-xs text-[#EF4444] hover:bg-red-50"
+                        >
+                          <X className="h-3.5 w-3.5" /> Reject
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+                {(pendingWfhQuery.data ?? []).length === 0 && (
+                  <p className="py-6 text-center text-xs text-[#788096]">
+                    All caught up — no pending WFH requests.
                   </p>
                 )}
               </div>

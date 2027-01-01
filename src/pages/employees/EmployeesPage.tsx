@@ -19,7 +19,7 @@ import { RoleSelector } from '@/components/common/RoleSelector';
 import { FileUploader } from '@/components/common/FileUploader';
 import { EditEmployeeDialog } from '@/components/employees/EditEmployeeDialog';
 import { formatDate, getApiErrorMessage } from '@/lib/utils';
-import type { Designation, Employee, PaginatedResponse } from '@/types/erp';
+import type { Designation, Employee, PaginatedResponse, WorkPolicy } from '@/types/erp';
 
 export const EmployeesPage: React.FC = () => {
   const [params] = useSearchParams();
@@ -55,6 +55,7 @@ export const EmployeesPage: React.FC = () => {
   const [designationId, setDesignationId] = useState('');
   const [reportingManagerId, setReportingManagerId] = useState('');
   const [employmentType, setEmploymentType] = useState<'full_time' | 'part_time' | 'contract' | 'intern' | 'consultant'>('full_time');
+  const [workPolicy, setWorkPolicy] = useState<WorkPolicy>('office_only');
   const [joiningDate, setJoiningDate] = useState('');
   const [workLocation, setWorkLocation] = useState('');
   const [skillsText, setSkillsText] = useState('');
@@ -94,6 +95,7 @@ export const EmployeesPage: React.FC = () => {
         designationId: designationId || null,
         reportingManagerId: reportingManagerId || null,
         employmentType,
+        workPolicy,
         joiningDate: joiningDate || undefined,
         workLocation: workLocation || undefined,
         skills: skillsText
@@ -410,6 +412,14 @@ export const EmployeesPage: React.FC = () => {
                 <option value="contract">Contract</option>
                 <option value="intern">Intern</option>
                 <option value="consultant">Consultant</option>
+              </select>
+            </div>
+            <div>
+              <label className="erp-label">Work Policy</label>
+              <select className="erp-input" value={workPolicy} onChange={(e) => setWorkPolicy(e.target.value as WorkPolicy)}>
+                <option value="office_only">Office Only (WFH needs approval)</option>
+                <option value="hybrid">Hybrid (Office or WFH)</option>
+                <option value="remote">Remote (No office geofence)</option>
               </select>
             </div>
             <div>

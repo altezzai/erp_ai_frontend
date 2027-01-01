@@ -7,7 +7,7 @@ import { FormDialog } from '@/components/common/FormDialog';
 import { DepartmentSelector } from '@/components/common/DepartmentSelector';
 import { EmployeeSelector } from '@/components/common/EmployeeSelector';
 import { getApiErrorMessage } from '@/lib/utils';
-import type { Designation, Employee } from '@/types/erp';
+import type { Designation, Employee, WorkPolicy } from '@/types/erp';
 
 interface EditEmployeeDialogProps {
   employee: Employee | null;
@@ -36,6 +36,7 @@ export const EditEmployeeDialog: React.FC<EditEmployeeDialogProps> = ({ employee
   const [designationId, setDesignationId] = useState('');
   const [reportingManagerId, setReportingManagerId] = useState('');
   const [employmentType, setEmploymentType] = useState<EmploymentType>('full_time');
+  const [workPolicy, setWorkPolicy] = useState<WorkPolicy>('office_only');
   const [joiningDate, setJoiningDate] = useState('');
   const [experienceYears, setExperienceYears] = useState<string>('0');
   const [skillsText, setSkillsText] = useState('');
@@ -59,6 +60,7 @@ export const EditEmployeeDialog: React.FC<EditEmployeeDialogProps> = ({ employee
     setDesignationId(employee.designationId || '');
     setReportingManagerId(employee.reportingManagerId || '');
     setEmploymentType(employee.employmentType || 'full_time');
+    setWorkPolicy(employee.workPolicy || 'office_only');
     setJoiningDate(toDateInput(employee.joiningDate));
     setExperienceYears(String(employee.experienceYears ?? 0));
     setSkillsText((employee.skills ?? []).join(', '));
@@ -80,6 +82,7 @@ export const EditEmployeeDialog: React.FC<EditEmployeeDialogProps> = ({ employee
         designationId: designationId || null,
         reportingManagerId: reportingManagerId || null,
         employmentType,
+        workPolicy,
         joiningDate: joiningDate || null,
         experienceYears: Number.isFinite(parsedExp) && parsedExp >= 0 ? parsedExp : 0,
         skills: skillsText
@@ -214,6 +217,18 @@ export const EditEmployeeDialog: React.FC<EditEmployeeDialogProps> = ({ employee
                 <option value="contract">Contract</option>
                 <option value="intern">Intern</option>
                 <option value="consultant">Consultant</option>
+              </select>
+            </div>
+            <div>
+              <label className="erp-label">Work Policy</label>
+              <select
+                className="erp-input"
+                value={workPolicy}
+                onChange={(e) => setWorkPolicy(e.target.value as WorkPolicy)}
+              >
+                <option value="office_only">Office Only (WFH needs approval)</option>
+                <option value="hybrid">Hybrid (Office or WFH)</option>
+                <option value="remote">Remote (No office geofence)</option>
               </select>
             </div>
             <div>

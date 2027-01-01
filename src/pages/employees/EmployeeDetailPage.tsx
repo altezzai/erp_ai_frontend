@@ -185,6 +185,16 @@ export const EmployeeDetailPage: React.FC = () => {
               <h3 className="text-xs font-semibold uppercase tracking-wider text-[#788096] mb-3">Professional Information</h3>
               <dl className="space-y-2">
                 <div><dt className="text-xs text-[#788096]">Employment Type</dt><dd className="font-medium text-[#20243A] capitalize">{emp.employmentType.replace('_', ' ')}</dd></div>
+                <div>
+                  <dt className="text-xs text-[#788096]">Work Policy</dt>
+                  <dd className="font-medium text-[#20243A]">
+                    {emp.workPolicy === 'hybrid'
+                      ? 'Hybrid (Office / WFH)'
+                      : emp.workPolicy === 'remote'
+                        ? 'Remote'
+                        : 'Office Only'}
+                  </dd>
+                </div>
                 <div><dt className="text-xs text-[#788096]">Joining Date</dt><dd className="font-medium text-[#20243A]">{formatDate(emp.joiningDate)}</dd></div>
                 <div><dt className="text-xs text-[#788096]">Experience</dt><dd className="font-medium text-[#20243A]">{emp.experienceYears} year(s)</dd></div>
                 <div>
