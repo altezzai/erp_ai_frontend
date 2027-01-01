@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
@@ -288,8 +289,13 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
   const isWatching = Boolean(task?.watchers?.some((w) => w.userId === user?.id));
   const checklistItems = (task?.checklists ?? []).flatMap((c) => c.items ?? []);
 
-  return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/35 backdrop-blur-[1px]">
+  return createPortal(
+    <div
+      className="fixed inset-0 z-50 flex justify-end bg-slate-900/35 backdrop-blur-[1px]"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
       <div className="w-full max-w-4xl bg-white h-full shadow-2xl flex flex-col border-l border-slate-200">
         {/* Header */}
         <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-6 py-4">
@@ -847,6 +853,7 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
         confirmLabel="Delete Task"
         isLoading={deleteTaskMutation.isPending}
       />
-    </div>
+    </div>,
+    document.body,
   );
 };

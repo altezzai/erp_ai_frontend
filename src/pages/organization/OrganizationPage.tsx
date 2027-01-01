@@ -48,6 +48,8 @@ export const OrganizationPage: React.FC = () => {
     const keys: Array<keyof Organization> = [
       'name',
       'email',
+      'billingEmail',
+      'gstin',
       'phone',
       'website',
       'address',
@@ -111,6 +113,22 @@ export const OrganizationPage: React.FC = () => {
     onError: (err) => toast({ title: 'Upload failed', description: getApiErrorMessage(err), variant: 'error' }),
   });
 
+  const signatureMutation = useMutation({
+    mutationFn: async (file: File) => {
+      const fd = new FormData();
+      fd.append('file', file);
+      return api.post('/organizations/current/signature', fd, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['organization', 'current'] });
+      await refreshProfile();
+      toast({ title: 'Signature updated', description: 'Ready to use on Tax Invoices.', variant: 'success' });
+    },
+    onError: (err) => toast({ title: 'Upload failed', description: getApiErrorMessage(err), variant: 'error' }),
+  });
+
   const toggleDay = (day: string) => {
     const current = form.workingDays ?? [];
     const next = current.includes(day) ? current.filter((d) => d !== day) : [...current, day];
@@ -168,6 +186,8 @@ export const OrganizationPage: React.FC = () => {
     updateMutation.mutate({
       name: form.name,
       email: form.email ?? undefined,
+      billingEmail: form.billingEmail?.trim() || null,
+      gstin: form.gstin?.trim().toUpperCase() || null,
       phone: form.phone ?? undefined,
       website: form.website ?? undefined,
       address: form.address ?? undefined,
@@ -247,6 +267,31 @@ export const OrganizationPage: React.FC = () => {
               onFileSelect={(file) => logoMutation.mutate(file)}
             />
           )}
+
+          {/* Authorised Signatory Signature */}
+          <div className="border-t border-slate-100 pt-4 space-y-2.5">
+            <label className="erp-label mb-0">Authorised Signatory Signature</label>
+            {org?.signatureUrl ? (
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 flex items-center justify-center">
+                <img
+                  src={org.signatureUrl}
+                  alt="Authorised Signatory"
+                  className="h-12 max-w-full object-contain"
+                />
+              </div>
+            ) : (
+              <p className="text-xs text-[#788096]">No signature uploaded yet (optional for Tax Invoices).</p>
+            )}
+            {editable && (
+              <FileUploader
+                accept="image/png,image/jpeg,image/webp"
+                label="Upload signature image"
+                helperText="Transparent PNG recommended (max 5MB)"
+                isLoading={signatureMutation.isPending}
+                onFileSelect={(file) => signatureMutation.mutate(file)}
+              />
+            )}
+          </div>
 
           <div className="grid grid-cols-2 gap-3 pt-2">
             <div>
@@ -328,6 +373,27 @@ export const OrganizationPage: React.FC = () => {
                 disabled={!editable}
                 value={form.website ?? ''}
                 onChange={(e) => setForm({ ...form, website: e.target.value })}
+              />
+            </div>
+            <div>
+              <label className="erp-label">GSTIN (Tax Invoice)</label>
+              <input
+                className="erp-input uppercase font-mono text-xs"
+                disabled={!editable}
+                placeholder="e.g. 32ACGFA8720K1ZF"
+                value={form.gstin ?? ''}
+                onChange={(e) => setForm({ ...form, gstin: e.target.value.toUpperCase() })}
+              />
+            </div>
+            <div>
+              <label className="erp-label">Billing Email (Tax Invoice)</label>
+              <input
+                type="email"
+                className="erp-input"
+                disabled={!editable}
+                placeholder="e.g. billing@Altezzai.com"
+                value={form.billingEmail ?? ''}
+                onChange={(e) => setForm({ ...form, billingEmail: e.target.value })}
               />
             </div>
             <div className="sm:col-span-2">

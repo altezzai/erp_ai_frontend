@@ -3,7 +3,9 @@ import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
+  Building2,
   CheckSquare,
+  FileText,
   FolderKanban,
   Network,
   RotateCcw,
@@ -19,9 +21,10 @@ import { SearchInput } from '@/components/common/SearchInput';
 import { ConfirmationDialog } from '@/components/common/ConfirmationDialog';
 import { EmptyState } from '@/components/common/EmptyState';
 import { LoadingSkeleton } from '@/components/common/LoadingSkeleton';
+import { formatInr } from '@/lib/amountToWords';
 import { formatDate, formatDateTime, getApiErrorMessage } from '@/lib/utils';
 
-type TrashTabKey = 'employees' | 'departments' | 'teams' | 'projects' | 'tasks';
+type TrashTabKey = 'employees' | 'departments' | 'teams' | 'projects' | 'tasks' | 'invoices' | 'customers';
 
 interface TrashedEmployee {
   id: string;
@@ -72,18 +75,41 @@ interface TrashedTask {
   deletedAt: string;
 }
 
+interface TrashedInvoice {
+  id: string;
+  invoiceNumber: string;
+  totalAmount: number;
+  status?: string;
+  dueDate?: string | null;
+  customer?: { id: string; name: string } | null;
+  deletedAt: string;
+}
+
+interface TrashedCustomer {
+  id: string;
+  name: string;
+  code?: string | null;
+  gstin?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  billingAddress?: string | null;
+  deletedAt: string;
+}
+
 type AnyTrashedItem =
   | TrashedEmployee
   | TrashedDepartment
   | TrashedTeam
   | TrashedProject
-  | TrashedTask;
+  | TrashedTask
+  | TrashedInvoice
+  | TrashedCustomer;
 
 interface TabConfig {
   key: TrashTabKey;
   label: string;
   singular: string;
-  permission: string;
+  permissions: string[];
   endpoint: string;
   icon: React.ReactNode;
   invalidateKeys: string[][];
@@ -94,7 +120,7 @@ const TAB_CONFIGS: TabConfig[] = [
     key: 'employees',
     label: 'Employees',
     singular: 'employee',
-    permission: 'employees:delete',
+    permissions: ['employees:delete'],
     endpoint: '/employees',
     icon: <Users className="h-4 w-4" />,
     invalidateKeys: [['employees'], ['employees-selector'], ['dashboard']],
@@ -103,7 +129,7 @@ const TAB_CONFIGS: TabConfig[] = [
     key: 'departments',
     label: 'Departments',
     singular: 'department',
-    permission: 'departments:delete',
+    permissions: ['departments:delete'],
     endpoint: '/departments',
     icon: <Network className="h-4 w-4" />,
     invalidateKeys: [['departments'], ['departments-selector'], ['dashboard']],
@@ -112,7 +138,7 @@ const TAB_CONFIGS: TabConfig[] = [
     key: 'teams',
     label: 'Teams',
     singular: 'team',
-    permission: 'teams:delete',
+    permissions: ['teams:delete'],
     endpoint: '/teams',
     icon: <UsersRound className="h-4 w-4" />,
     invalidateKeys: [['teams'], ['teams-selector'], ['dashboard']],
@@ -121,7 +147,7 @@ const TAB_CONFIGS: TabConfig[] = [
     key: 'projects',
     label: 'Projects',
     singular: 'project',
-    permission: 'project.delete',
+    permissions: ['project.delete'],
     endpoint: '/projects',
     icon: <FolderKanban className="h-4 w-4" />,
     invalidateKeys: [['projects'], ['projects-selector'], ['tasks']],
@@ -130,10 +156,28 @@ const TAB_CONFIGS: TabConfig[] = [
     key: 'tasks',
     label: 'Tasks',
     singular: 'task',
-    permission: 'task.delete',
+    permissions: ['task.delete'],
     endpoint: '/tasks',
     icon: <CheckSquare className="h-4 w-4" />,
     invalidateKeys: [['tasks'], ['my-work'], ['projects']],
+  },
+  {
+    key: 'invoices',
+    label: 'Invoices',
+    singular: 'invoice',
+    permissions: ['finance.manage'],
+    endpoint: '/invoices',
+    icon: <FileText className="h-4 w-4" />,
+    invalidateKeys: [['invoices-list'], ['billing-dashboard']],
+  },
+  {
+    key: 'customers',
+    label: 'Customers',
+    singular: 'customer',
+    permissions: ['crm.manage', 'finance.manage'],
+    endpoint: '/customers',
+    icon: <Building2 className="h-4 w-4" />,
+    invalidateKeys: [['crm-customers'], ['invoices-list']],
   },
 ];
 
@@ -153,6 +197,12 @@ function getItemTitle(tab: TrashTabKey, item: AnyTrashedItem): string {
       const t = item as TrashedTask;
       return `${t.taskKey}: ${t.title}`;
     }
+    case 'invoices': {
+      const inv = item as TrashedInvoice;
+      return `${inv.invoiceNumber}${inv.customer?.name ? ` • ${inv.customer.name}` : ''}`;
+    }
+    case 'customers':
+      return (item as TrashedCustomer).name;
   }
 }
 
@@ -180,6 +230,18 @@ function getItemMeta(tab: TrashTabKey, item: AnyTrashedItem): string {
         .filter(Boolean)
         .join(' • ');
     }
+    case 'invoices': {
+      const inv = item as TrashedInvoice;
+      return [formatInr(Number(inv.totalAmount)), inv.status, inv.dueDate ? `Due ${formatDate(inv.dueDate)}` : null]
+        .filter(Boolean)
+        .join(' • ');
+    }
+    case 'customers': {
+      const c = item as TrashedCustomer;
+      return [c.gstin ? `GSTIN: ${c.gstin}` : null, c.email, c.phone, c.billingAddress]
+        .filter(Boolean)
+        .join(' • ');
+    }
   }
 }
 
@@ -190,7 +252,7 @@ export const TrashPage: React.FC = () => {
   const queryClient = useQueryClient();
 
   const allowedTabs = useMemo(
-    () => TAB_CONFIGS.filter((t) => hasPermission(t.permission)),
+    () => TAB_CONFIGS.filter((t) => t.permissions.some((p) => hasPermission(p))),
     [hasPermission],
   );
 

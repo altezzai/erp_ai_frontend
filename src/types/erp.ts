@@ -63,7 +63,10 @@ export interface Organization {
   name: string;
   code: string;
   logoUrl?: string | null;
+  signatureUrl?: string | null;
   email?: string | null;
+  billingEmail?: string | null;
+  gstin?: string | null;
   phone?: string | null;
   website?: string | null;
   address?: string | null;
